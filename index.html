@@ -9,7 +9,35 @@
   <meta property="og:title" content="V3nom Labz — Precision 3D Printing">
   <meta property="og:description" content="Upload your 3D model and get an instant quote. FDM & resin printing, prototypes to production.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://v3nomlabz.github.io/">
+  <meta property="og:site_name" content="V3nom Labz">
+  <meta property="og:image" content="https://v3nomlabz.github.io/assets/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="V3nom Labz: upload your 3D model, get an instant price">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://v3nomlabz.github.io/">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "LocalBusiness",
+    "name": "V3nom Labz",
+    "description": "3D printing studio in Mumbai offering FDM and resin printing with instant online quotes.",
+    "url": "https://v3nomlabz.github.io/",
+    "image": "https://v3nomlabz.github.io/assets/og-image.jpg",
+    "email": "v3nomlabz@gmail.com",
+    "telephone": "+919004300267",
+    "address": { "@type": "PostalAddress", "addressLocality": "Mumbai", "addressRegion": "Maharashtra", "addressCountry": "IN" },
+    "openingHoursSpecification": {
+      "@type": "OpeningHoursSpecification",
+      "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+      "opens": "10:00", "closes": "20:00"
+    },
+    "sameAs": ["https://www.instagram.com/v3nom.labz/"]
+  }
+  </script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,6 +52,7 @@
       }
     }
   </script>
+  <noscript><style>.preloader { display: none !important; } body.is-loading { overflow: auto !important; }</style></noscript>
 </head>
 <body class="is-loading">
 
@@ -40,6 +69,16 @@
       <div class="preloader__meta mono"><span>CALIBRATING NOZZLE</span><span id="preloader-pct">000%</span></div>
     </div>
   </div>
+
+  <script>
+    // Safety net: never leave the preloader covering the page if a script fails
+    setTimeout(function () {
+      if (!document.body.classList.contains('is-loading')) return;
+      document.body.classList.remove('is-loading');
+      document.documentElement.classList.remove('js-anim');
+      var p = document.getElementById('preloader'); if (p) p.remove();
+    }, 8000);
+  </script>
 
   <div class="scroll-progress" id="scroll-progress"></div>
   <div class="cursor" id="cursor" aria-hidden="true"><span class="cursor__dot"></span><span class="cursor__ring"></span></div>
@@ -66,11 +105,11 @@
       </nav>
       <a href="#quote" class="btn btn--primary btn--sm nav__cta magnetic"><span>Instant Quote</span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-      <button class="nav__burger" id="burger" aria-label="Open menu" aria-expanded="false"><span></span><span></span></button>
+      <button class="nav__burger" id="burger" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu"><span></span><span></span></button>
     </div>
   </header>
 
-  <div class="mobile-menu" id="mobile-menu" aria-hidden="true">
+  <div class="mobile-menu" id="mobile-menu" aria-hidden="true" inert>
     <nav>
       <a href="#services">Services</a>
       <a href="#process">Process</a>
@@ -110,7 +149,7 @@
         </div>
 
         <aside class="hud reveal-hero" aria-hidden="true">
-          <div class="hud__head"><span class="pulse-dot"></span> LIVE PRINT <span class="hud__job" id="hud-job">JOB_0001 · KNOT</span></div>
+          <div class="hud__head"><span class="pulse-dot"></span> PRINT DEMO <span class="hud__job" id="hud-job">JOB_0001 · KNOT</span></div>
           <div class="hud__row"><span>Layer</span><b id="hud-layer">000 / 000</b></div>
           <div class="hud__row"><span>Nozzle</span><b id="hud-temp">215°C</b></div>
           <div class="hud__row"><span>Bed</span><b>60°C</b></div>
@@ -138,106 +177,13 @@
       </div>
     </div>
 
-    <!-- ============ SERVICES ============ -->
-    <section class="section" id="services">
-      <div class="container">
-        <header class="section__head">
-          <p class="eyebrow reveal"><span class="eyebrow__num">01</span> What we print</p>
-          <h2 class="section__title split">Everything you can model, <em>we can make real.</em></h2>
-          <p class="section__lead reveal">One studio for the whole journey, from first prototype to finished product. Industrial-grade machines, tuned profiles and a human check on every single job.</p>
-        </header>
-
-        <div class="services">
-          <article class="card service tilt reveal">
-            <div class="service__icon"><svg viewBox="0 0 48 48"><path d="M8 38h32M12 38V22l12-8 12 8v16M18 38V28h12v10"/><path d="M24 14V6M20 8h8"/></svg></div>
-            <span class="service__num mono">S-01</span>
-            <h3>FDM Printing</h3>
-            <p>Strong, cost-effective parts in PLA, PETG, ABS, ASA, TPU and carbon-fibre nylon. Ideal for functional and large parts.</p>
-            <ul class="service__tags mono"><li>±0.1 mm</li><li>256 mm³</li><li>6 materials</li></ul>
-          </article>
-          <article class="card service tilt reveal">
-            <div class="service__icon"><svg viewBox="0 0 48 48"><path d="M24 6c6 8 12 14 12 21a12 12 0 0 1-24 0c0-7 6-13 12-21z"/><path d="M18 28a6 6 0 0 0 6 6"/></svg></div>
-            <span class="service__num mono">S-02</span>
-            <h3>Resin (SLA) Printing</h3>
-            <p>Silky-smooth surfaces at 25-micron layers. Miniatures, jewellery masters, dental models and fine detail work.</p>
-            <ul class="service__tags mono"><li>25 µm</li><li>Smooth</li><li>Tough resin</li></ul>
-          </article>
-          <article class="card service tilt reveal">
-            <div class="service__icon"><svg viewBox="0 0 48 48"><path d="M26 4 10 28h12l-2 16 16-24H24z"/></svg></div>
-            <span class="service__num mono">S-03</span>
-            <h3>Rapid Prototyping</h3>
-            <p>Iterate in days, not weeks. Express turnaround to validate fit, form and function before you commit to tooling.</p>
-            <ul class="service__tags mono"><li>48 h express</li><li>Iterations</li></ul>
-          </article>
-          <article class="card service tilt reveal">
-            <div class="service__icon"><svg viewBox="0 0 48 48"><path d="M6 40 30 16M30 16l4-10 8 8-10 4M6 40l4-2-2-2z"/><path d="M14 8h10M19 3v10"/></svg></div>
-            <span class="service__num mono">S-04</span>
-            <h3>3D Design &amp; CAD</h3>
-            <p>No model? No problem. Send a sketch, photo or broken part. We will design a print-ready file for you.</p>
-            <ul class="service__tags mono"><li>Sketch → CAD</li><li>Repairs</li></ul>
-          </article>
-          <article class="card service tilt reveal">
-            <div class="service__icon"><svg viewBox="0 0 48 48"><path d="M24 4 8 10v12c0 10 7 18 16 22 9-4 16-12 16-22V10z"/><path d="m17 24 5 5 9-10"/></svg></div>
-            <span class="service__num mono">S-05</span>
-            <h3>Cosplay &amp; Props</h3>
-            <p>Helmets, armour, replicas and collectibles, printed big, sanded smooth and primed ready for paint.</p>
-            <ul class="service__tags mono"><li>Large format</li><li>Primed</li></ul>
-          </article>
-          <article class="card service tilt reveal">
-            <div class="service__icon"><svg viewBox="0 0 48 48"><rect x="6" y="6" width="14" height="14" rx="2"/><rect x="28" y="6" width="14" height="14" rx="2"/><rect x="6" y="28" width="14" height="14" rx="2"/><rect x="28" y="28" width="14" height="14" rx="2"/></svg></div>
-            <span class="service__num mono">S-06</span>
-            <h3>Batch Production</h3>
-            <p>Short-run manufacturing with consistent quality and automatic bulk discounts of up to 20% off.</p>
-            <ul class="service__tags mono"><li>Up to −20%</li><li>QC checked</li></ul>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ PROCESS ============ -->
-    <section class="section section--alt" id="process">
-      <div class="container">
-        <header class="section__head section__head--center">
-          <p class="eyebrow reveal"><span class="eyebrow__num">02</span> How it works</p>
-          <h2 class="section__title split">From file to finished part <em>in four steps.</em></h2>
-        </header>
-
-        <div class="process">
-          <svg class="process__line" viewBox="0 0 1000 4" preserveAspectRatio="none" aria-hidden="true">
-            <line x1="0" y1="2" x2="1000" y2="2" class="process__track"/>
-            <line x1="0" y1="2" x2="1000" y2="2" class="process__fill" id="process-fill"/>
-          </svg>
-          <div class="step reveal">
-            <div class="step__badge"><span>01</span></div>
-            <h3>Upload</h3>
-            <p>Drop your STL, OBJ or 3MF. We analyse geometry, volume and printability instantly, right in your browser.</p>
-          </div>
-          <div class="step reveal">
-            <div class="step__badge"><span>02</span></div>
-            <h3>Configure</h3>
-            <p>Pick material, colour, quality, infill and finish. Watch your price update live as you tweak.</p>
-          </div>
-          <div class="step reveal">
-            <div class="step__badge"><span>03</span></div>
-            <h3>We print</h3>
-            <p>Our team reviews your file, optimises orientation and supports, then prints on tuned machines.</p>
-          </div>
-          <div class="step reveal">
-            <div class="step__badge"><span>04</span></div>
-            <h3>Delivered</h3>
-            <p>Quality-checked, cleaned, carefully packed and delivered to your door or ready for pickup.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
     <!-- ============ QUOTE LAB ============ -->
     <section class="section quote" id="quote">
       <div class="container">
         <header class="section__head">
-          <p class="eyebrow reveal"><span class="eyebrow__num">03</span> Instant quote lab</p>
+          <p class="eyebrow reveal"><span class="eyebrow__num">01</span> Instant quote lab</p>
           <h2 class="section__title split">Upload your model. <em>Get your price.</em></h2>
-          <p class="section__lead reveal">We check size, wall integrity, overhangs and print time in real time. <strong>Your files never leave your device</strong> until you choose to send them.</p>
+          <p class="section__lead reveal">We check size, wall thickness, overhangs and print time right in your browser. <strong>Your files never leave your device</strong> until you choose to send them.</p>
         </header>
 
         <div class="lab reveal" id="lab">
@@ -258,7 +204,7 @@
                   <h3>Drop your 3D models here</h3>
                   <p>STL, OBJ or 3MF · up to 200 MB · multiple files supported</p>
                   <div class="dropzone__actions">
-                    <label class="btn btn--primary" for="q-file"><span>Browse files</span></label>
+                    <button class="btn btn--primary" id="q-browse" type="button"><span>Browse files</span></button>
                     <button class="btn btn--ghost" id="q-sample" type="button"><span>Try a sample model</span></button>
                   </div>
                   <p class="dropzone__privacy mono"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> 100% local processing · private by design</p>
@@ -297,7 +243,7 @@
             <!-- Parts list -->
             <div class="parts" id="q-parts-wrap" hidden>
               <div class="parts__list" id="q-parts"></div>
-              <label class="parts__add" for="q-file" title="Add more files"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Add files</label>
+              <button class="parts__add" id="q-add" type="button" title="Add more files"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Add files</button>
             </div>
 
             <!-- Analysis -->
@@ -389,7 +335,7 @@
                 <span class="mono summary__ref" id="sum-ref">REF —</span>
               </div>
               <ul class="summary__lines" id="sum-lines">
-                <li class="summary__empty">Upload a model to see live pricing.</li>
+                <li class="summary__empty">Upload a model to see live pricing. Orders start at ₹199.</li>
               </ul>
               <dl class="summary__breakdown">
                 <div><dt>Material</dt><dd id="sum-material">–</dd></div>
@@ -397,12 +343,13 @@
                 <div><dt>Finishing</dt><dd id="sum-finish">–</dd></div>
                 <div class="is-discount"><dt>Bulk discount</dt><dd id="sum-discount">–</dd></div>
                 <div><dt>Setup &amp; review</dt><dd id="sum-setup">–</dd></div>
+                <div id="sum-min-row" hidden><dt>Minimum order top-up</dt><dd id="sum-min">–</dd></div>
                 <div id="sum-express-row" hidden><dt>Express (+50%)</dt><dd id="sum-express-val">–</dd></div>
               </dl>
               <label class="toggle">
                 <input type="checkbox" id="sum-express">
                 <span class="toggle__ui"></span>
-                <span class="toggle__text"><b>Express production</b><small>Ships in 48 h · +50%</small></span>
+                <span class="toggle__text"><b>Express production</b><small id="sum-express-hint">Ships in 48 h · +50%</small></span>
               </label>
               <div class="summary__total">
                 <span>Estimated total</span>
@@ -420,9 +367,102 @@
                   <button class="btn btn--ghost btn--block" id="btn-copy" type="button" disabled><span>Copy summary</span></button>
                 </div>
               </div>
-              <p class="summary__fine">Instant estimate. Final price is confirmed after a quick human review of your file. Attach your model file(s) when you send the quote.</p>
+              <p class="summary__fine">Instant estimate for printing only. Delivery and any applicable taxes are confirmed with your final price, which we send after a quick human review of your file. Attach your model file(s) when you send the quote.</p>
             </div>
           </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ SERVICES ============ -->
+    <section class="section section--alt" id="services">
+      <div class="container">
+        <header class="section__head">
+          <p class="eyebrow reveal"><span class="eyebrow__num">02</span> What we print</p>
+          <h2 class="section__title split">Everything you can model, <em>we can make real.</em></h2>
+          <p class="section__lead reveal">One studio for the whole journey, from first prototype to finished product. Industrial-grade machines, tuned profiles and a human check on every single job.</p>
+        </header>
+
+        <div class="services">
+          <article class="card service tilt reveal">
+            <div class="service__icon"><svg viewBox="0 0 48 48"><path d="M8 38h32M12 38V22l12-8 12 8v16M18 38V28h12v10"/><path d="M24 14V6M20 8h8"/></svg></div>
+            <span class="service__num mono">S-01</span>
+            <h3>FDM Printing</h3>
+            <p>Strong, cost-effective parts in PLA, PETG, ABS, ASA, TPU and carbon-fibre nylon. Ideal for functional and large parts.</p>
+            <ul class="service__tags mono"><li>±0.1 mm</li><li>256 × 256 × 256 mm</li><li>6 materials</li></ul>
+          </article>
+          <article class="card service tilt reveal">
+            <div class="service__icon"><svg viewBox="0 0 48 48"><path d="M24 6c6 8 12 14 12 21a12 12 0 0 1-24 0c0-7 6-13 12-21z"/><path d="M18 28a6 6 0 0 0 6 6"/></svg></div>
+            <span class="service__num mono">S-02</span>
+            <h3>Resin (SLA) Printing</h3>
+            <p>Silky-smooth surfaces at 25-micron layers. Miniatures, jewellery masters, dental models and fine detail work.</p>
+            <ul class="service__tags mono"><li>25 µm</li><li>Smooth</li><li>Tough resin</li></ul>
+          </article>
+          <article class="card service tilt reveal">
+            <div class="service__icon"><svg viewBox="0 0 48 48"><path d="M26 4 10 28h12l-2 16 16-24H24z"/></svg></div>
+            <span class="service__num mono">S-03</span>
+            <h3>Rapid Prototyping</h3>
+            <p>Iterate in days, not weeks. Express turnaround to validate fit, form and function before you commit to tooling.</p>
+            <ul class="service__tags mono"><li>48 h express</li><li>Iterations</li></ul>
+          </article>
+          <article class="card service tilt reveal">
+            <div class="service__icon"><svg viewBox="0 0 48 48"><path d="M6 40 30 16M30 16l4-10 8 8-10 4M6 40l4-2-2-2z"/><path d="M14 8h10M19 3v10"/></svg></div>
+            <span class="service__num mono">S-04</span>
+            <h3>3D Design &amp; CAD</h3>
+            <p>No model? No problem. Send a sketch, photo or broken part. We will design a print-ready file for you.</p>
+            <ul class="service__tags mono"><li>Sketch → CAD</li><li>Repairs</li></ul>
+          </article>
+          <article class="card service tilt reveal">
+            <div class="service__icon"><svg viewBox="0 0 48 48"><path d="M24 4 8 10v12c0 10 7 18 16 22 9-4 16-12 16-22V10z"/><path d="m17 24 5 5 9-10"/></svg></div>
+            <span class="service__num mono">S-05</span>
+            <h3>Cosplay &amp; Props</h3>
+            <p>Helmets, armour, replicas and collectibles, printed big, sanded smooth and primed ready for paint.</p>
+            <ul class="service__tags mono"><li>Large format</li><li>Primed</li></ul>
+          </article>
+          <article class="card service tilt reveal">
+            <div class="service__icon"><svg viewBox="0 0 48 48"><rect x="6" y="6" width="14" height="14" rx="2"/><rect x="28" y="6" width="14" height="14" rx="2"/><rect x="6" y="28" width="14" height="14" rx="2"/><rect x="28" y="28" width="14" height="14" rx="2"/></svg></div>
+            <span class="service__num mono">S-06</span>
+            <h3>Batch Production</h3>
+            <p>Short-run manufacturing with consistent quality and automatic bulk discounts of up to 20% off.</p>
+            <ul class="service__tags mono"><li>Up to −20%</li><li>QC checked</li></ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PROCESS ============ -->
+    <section class="section" id="process">
+      <div class="container">
+        <header class="section__head section__head--center">
+          <p class="eyebrow reveal"><span class="eyebrow__num">03</span> How it works</p>
+          <h2 class="section__title split">From file to finished part <em>in four steps.</em></h2>
+        </header>
+
+        <div class="process">
+          <svg class="process__line" viewBox="0 0 1000 4" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="0" y1="2" x2="1000" y2="2" class="process__track"/>
+            <line x1="0" y1="2" x2="1000" y2="2" class="process__fill" id="process-fill"/>
+          </svg>
+          <div class="step reveal">
+            <div class="step__badge"><span>01</span></div>
+            <h3>Upload</h3>
+            <p>Drop your STL, OBJ or 3MF. We analyse geometry, volume and printability instantly, right in your browser.</p>
+          </div>
+          <div class="step reveal">
+            <div class="step__badge"><span>02</span></div>
+            <h3>Configure</h3>
+            <p>Pick material, colour, quality, infill and finish. Watch your price update live as you tweak.</p>
+          </div>
+          <div class="step reveal">
+            <div class="step__badge"><span>03</span></div>
+            <h3>We print</h3>
+            <p>Our team reviews your file, optimises orientation and supports, then prints on tuned machines.</p>
+          </div>
+          <div class="step reveal">
+            <div class="step__badge"><span>04</span></div>
+            <h3>Delivered</h3>
+            <p>Quality-checked, cleaned, carefully packed and delivered to your door or ready for pickup.</p>
+          </div>
         </div>
       </div>
     </section>
@@ -513,12 +553,12 @@
           </button>
           <button class="shot reveal" data-shape="vase" type="button">
             <div class="shot__media"><img alt="Rendered twisted vase" data-render="vase"></div>
-            <div class="shot__meta"><span class="mono">02 · PLA SILK</span><h3>Home &amp; décor</h3><p>Parametric vases, lamps and planters with flawless spiral finishes.</p></div>
+            <div class="shot__meta"><span class="mono">02 · PLA</span><h3>Home &amp; décor</h3><p>Parametric vases, lamps and planters with flawless spiral finishes.</p></div>
             <span class="shot__cta mono">Quote this →</span>
           </button>
           <button class="shot reveal" data-shape="knot" type="button">
             <div class="shot__media"><img alt="Rendered torus knot sculpture" data-render="knot"></div>
-            <div class="shot__meta"><span class="mono">03 · RESIN</span><h3>Art &amp; sculpture</h3><p>Impossible geometry that only additive manufacturing can produce.</p></div>
+            <div class="shot__meta"><span class="mono">03 · STANDARD RESIN</span><h3>Art &amp; sculpture</h3><p>Impossible geometry that only additive manufacturing can produce.</p></div>
             <span class="shot__cta mono">Quote this →</span>
           </button>
           <button class="shot reveal" data-shape="lattice" type="button">
@@ -565,7 +605,7 @@
           <article class="card bento__item reveal">
             <div class="bento__graphic bento__graphic--clock" aria-hidden="true"><span class="hand"></span><b>48h</b></div>
             <h3>Fast turnaround</h3>
-            <p>Standard jobs in 3–5 days, express in 48 hours.</p>
+            <p>Most standard jobs ship in 3–5 working days, smaller express jobs in 48 hours.</p>
           </article>
           <article class="card bento__item reveal">
             <div class="bento__graphic bento__graphic--layers" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
@@ -603,7 +643,11 @@
           </details>
           <details class="faq__item reveal">
             <summary>How long does it take?<i></i></summary>
-            <div class="faq__body"><p>Standard orders typically ship in <b>3–5 working days</b>. Express production ships in <b>48 hours</b>. Large batches and big cosplay pieces may take longer, and we always tell you upfront.</p></div>
+            <div class="faq__body"><p>Standard orders typically ship in <b>3–5 working days</b>. Express production ships in <b>48 hours</b> for jobs of up to about 22 hours of printing. Bigger jobs take longer, and the quote lab shows the estimate before you order.</p></div>
+          </details>
+          <details class="faq__item reveal">
+            <summary>Is delivery included in the price?<i></i></summary>
+            <div class="faq__body"><p>The instant price covers printing, finishing and setup. We confirm delivery and any applicable taxes along with your final price, before you pay anything.</p></div>
           </details>
           <details class="faq__item reveal">
             <summary>What if my model is bigger than the build volume?<i></i></summary>
@@ -629,10 +673,10 @@
           <p class="eyebrow reveal"><span class="eyebrow__num">08</span> Start a project</p>
           <h2 class="contact__title split">Got an idea? <em>Let's inject it with reality.</em></h2>
           <ul class="contact__list reveal">
-            <li><span class="mono">EMAIL</span><a data-contact="email" href="#">–</a></li>
-            <li><span class="mono">WHATSAPP</span><a data-contact="whatsapp" href="#" target="_blank" rel="noopener">–</a></li>
-            <li><span class="mono">STUDIO</span><span data-contact="location">–</span></li>
-            <li><span class="mono">HOURS</span><span data-contact="hours">–</span></li>
+            <li><span class="mono">EMAIL</span><a data-contact="email" href="mailto:v3nomlabz@gmail.com">v3nomlabz@gmail.com</a></li>
+            <li><span class="mono">WHATSAPP</span><a data-contact="whatsapp" href="https://wa.me/919004300267" target="_blank" rel="noopener">+91 90043 00267</a></li>
+            <li><span class="mono">STUDIO</span><span data-contact="location">Mumbai, India</span></li>
+            <li><span class="mono">HOURS</span><span data-contact="hours">Mon – Sat · 10:00 – 20:00</span></li>
           </ul>
         </div>
 
@@ -701,14 +745,15 @@
         </div>
         <div>
           <h4 class="mono">Connect</h4>
-          <a data-contact="email" href="#">Email</a>
-          <a data-contact="whatsapp" href="#" target="_blank" rel="noopener">WhatsApp</a>
-          <a data-contact="instagram" href="#" target="_blank" rel="noopener">Instagram</a>
+          <a data-contact="email" href="mailto:v3nomlabz@gmail.com">Email</a>
+          <a data-contact="whatsapp" href="https://wa.me/919004300267" target="_blank" rel="noopener">WhatsApp</a>
+          <a data-contact="instagram" href="https://www.instagram.com/v3nom.labz/" target="_blank" rel="noopener">Instagram</a>
         </div>
       </div>
     </div>
     <div class="container footer__bottom mono">
       <span>© <span id="year"></span> V3nom Labz. All rights reserved.</span>
+      <a href="privacy.html">Privacy</a>
       <span>Designed to be printed.</span>
     </div>
     <div class="footer__mega" aria-hidden="true">V3NOM</div>

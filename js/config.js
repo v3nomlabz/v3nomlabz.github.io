@@ -15,6 +15,9 @@ window.V3NOM = {
     location: 'Mumbai, India',
     instagram: 'https://www.instagram.com/v3nom.labz/',
     hours: 'Mon – Sat · 10:00 – 20:00',
+    // Paste a form endpoint (e.g. 'https://formspree.io/f/xxxxxxx') to receive
+    // contact messages directly. Leave '' to open the visitor's email app instead.
+    formEndpoint: '',
   },
 
   /* ---- Money ------------------------------------------------------------ */
@@ -29,13 +32,14 @@ window.V3NOM = {
   /* ---- Pricing model ----------------------------------------------------
      unit price = material (grams × price/g) + machine time (hours × rate)
      line       = unit × qty × finish multiplier × (1 − bulk discount)
-     order      = Σ lines + setup fee, × express multiplier, ≥ minimum order
+     order      = max(Σ lines + setup fee, minimum order) × express multiplier
   ------------------------------------------------------------------------ */
   pricing: {
     setupFee: 49,
     minimumOrder: 199,
     machineRate: { FDM: 45, SLA: 70 },      // per printer-hour
     expressMultiplier: 1.5,
+    hoursPerDay: { standard: 20, express: 22 }, // printer-hours per day, used for lead times
     bulkDiscounts: [                        // per line, by quantity
       { min: 5, off: 0.05 },
       { min: 10, off: 0.10 },
@@ -43,6 +47,9 @@ window.V3NOM = {
       { min: 50, off: 0.20 },
     ],
   },
+
+  /* ---- Thinnest wall we can print reliably (mm) --------------------------- */
+  minWall: { FDM: 0.8, SLA: 0.5 },
 
   /* ---- Quality presets -------------------------------------------------- */
   qualities: {
@@ -77,7 +84,7 @@ window.V3NOM = {
     },
     {
       id: 'petg', name: 'PETG', tech: 'FDM', density: 1.27, pricePerGram: 4,
-      tagline: 'Tough & food-adjacent',
+      tagline: 'Tough & chemical-resistant',
       desc: 'Stronger and more impact-resistant than PLA with good chemical resistance. Great for functional parts.',
       props: { strength: 4, flex: 2, heat: 3, detail: 3 },
       colors: ['#0d0d0d', '#f2f2f2', '#1d6fe0', '#e63946', '#2a9d8f', '#cfd8dc'],

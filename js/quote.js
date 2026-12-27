@@ -21,7 +21,7 @@
     colors: $('#c-colors'), colorName: $('#c-color-name'), quality: $('#c-quality'), infillWrap: $('#c-infill-wrap'),
     infill: $('#c-infill'), infillVal: $('#c-infill-val'), finish: $('#c-finish'), scale: $('#c-scale'), unit: $('#c-unit'), qty: $('#c-qty'),
     sumLines: $('#sum-lines'), sumMaterial: $('#sum-material'), sumMachine: $('#sum-machine'), sumFinish: $('#sum-finish'),
-    sumDiscount: $('#sum-discount'), sumSetup: $('#sum-setup'), sumExpressRow: $('#sum-express-row'), sumExpressVal: $('#sum-express-val'),
+    sumDiscount: $('#sum-discount'), sumSetup: $('#sum-setup'), sumMinRow: $('#sum-min-row'), sumMin: $('#sum-min'), expressHint: $('#sum-express-hint'), browse: $('#q-browse'), add: $('#q-add'), sumExpressRow: $('#sum-express-row'), sumExpressVal: $('#sum-express-val'),
     express: $('#sum-express'), total: $('#sum-total'), lead: $('#sum-lead'), note: $('#sum-note'), ref: $('#sum-ref'),
     btnWa: $('#btn-wa'), btnMail: $('#btn-mail'), btnCopy: $('#btn-copy'),
   };
@@ -47,10 +47,21 @@
   const finishById = (id) => CFG.finishes.find((f) => f.id === id) || CFG.finishes[0];
   const colorName = (hex) => COLOR_NAMES[hex.toLowerCase()] || hex.toUpperCase();
 
+  // Remember clicks made while the 3D engine is still downloading
+  let ready = false;
+  const pending = [];
+  const whenReady = (fn) => (...a) => { if (ready) fn(...a); else { pending.push(() => fn(...a)); UI.toast('Loading the 3D engine…'); } };
+  const pickFiles = () => el.file.click();
+  el.browse.addEventListener('click', pickFiles);
+  el.add.addEventListener('click', pickFiles);
+  el.file.addEventListener('change', whenReady(() => handleFiles(el.file.files)));
+  el.sample.addEventListener('click', whenReady(() => addSample()));
+  document.addEventListener('v3:sample', whenReady((e) => addSample(e.detail)));
+
   /* ---------- Load 3D engine ---------- */
-  let THREE, OrbitControls, STLLoader, OBJLoader, ThreeMFLoader, mergeGeometries, RoomEnvironment;
+  let THREE, OrbitControls, STLLoader, OBJLoader, ThreeMFLoader, mergeGeometries, RoomEnvironment, unzipSync;
   try {
-    [THREE, { OrbitControls }, { STLLoader }, { OBJLoader }, { ThreeMFLoader }, { mergeGeometries }, { RoomEnvironment }] = await Promise.all([
+    [THREE, { OrbitControls }, { STLLoader }, { OBJLoader }, { ThreeMFLoader }, { mergeGeometries }, { RoomEnvironment }, { unzipSync }] = await Promise.all([
       import('three'),
       import('three/addons/controls/OrbitControls.js'),
       import('three/addons/loaders/STLLoader.js'),
@@ -58,11 +69,14 @@
       import('three/addons/loaders/3MFLoader.js'),
       import('three/addons/utils/BufferGeometryUtils.js'),
       import('three/addons/environments/RoomEnvironment.js'),
+      import('three/addons/libs/fflate.module.js'),
     ]);
   } catch (err) {
     console.error('[V3nom] Quote engine failed to load', err);
     $('h3', el.drop).textContent = 'The 3D engine could not load';
     $('p', el.drop).textContent = 'Please check your internet connection and refresh. You can still send us your files on WhatsApp or email.';
+    el.browse.disabled = el.sample.disabled = true;
+    pending.length = 0;
     return;
   }
   const shapes = window.V3Shapes(THREE, mergeGeometries);
@@ -70,23 +84,32 @@
   /* ==========================================================================
      VIEWER
      ========================================================================== */
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  // Pricing and checks still work without WebGL; only the 3D preview is lost.
+  let renderer = null;
+  try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); }
+  catch (err) { console.warn('[V3nom] WebGL unavailable, 3D preview disabled'); }
+  if (renderer) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.localClippingEnabled = true;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   el.canvasWrap.appendChild(renderer.domElement);
+  } else {
+    el.canvasWrap.innerHTML = '<p class="viewer__nogl">3D preview is not available in this browser. Your price and checks below still work.</p>';
+  }
 
   const scene = new THREE.Scene();
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  if (renderer) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  }
   scene.add(new THREE.HemisphereLight(0xe6fff0, 0x0a0f0c, 0.55));
   const key = new THREE.DirectionalLight(0xffffff, 1.7); key.position.set(200, 400, 260); scene.add(key);
   const rim = new THREE.DirectionalLight(0xa3ff12, 0.9); rim.position.set(-300, 160, -220); scene.add(rim);
 
   const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 20000);
   camera.position.set(260, 200, 300);
-  const controls = new OrbitControls(camera, renderer.domElement);
+  const controls = new OrbitControls(camera, renderer ? renderer.domElement : el.canvasWrap);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.autoRotate = true;
@@ -145,7 +168,7 @@
 
   function resize() {
     const r = el.viewer.getBoundingClientRect();
-    if (!r.width || !r.height) return;
+    if (!renderer || !r.width || !r.height) return;
     renderer.setSize(r.width, r.height, false);
     camera.aspect = r.width / r.height;
     camera.updateProjectionMatrix();
@@ -156,7 +179,7 @@
   let visible = false, looping = false;
   new IntersectionObserver(([en]) => { visible = en.isIntersecting; if (visible) startLoop(); }).observe(el.viewer);
   function startLoop() {
-    if (looping) return;
+    if (looping || !renderer) return;
     looping = true;
     const tick = () => {
       if (!visible) { looping = false; return; }
@@ -172,7 +195,10 @@
     const size = bbox.getSize(new THREE.Vector3());
     const center = bbox.getCenter(new THREE.Vector3());
     const radius = Math.max(size.length() / 2, 5);
-    const dist = (radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.05;
+    // use whichever field of view is narrower, so models also fit portrait (phone) viewers
+    const vHalf = THREE.MathUtils.degToRad(camera.fov / 2);
+    const half = Math.min(vHalf, Math.atan(Math.tan(vHalf) * camera.aspect));
+    const dist = (radius / Math.sin(half)) * 1.05;
     const dir = new THREE.Vector3(1, 0.72, 1.2).normalize();
     const pos = center.clone().add(dir.multiplyScalar(dist));
     camera.near = Math.max(dist / 200, 0.1);
@@ -221,6 +247,18 @@
     return list;
   }
 
+  // The 3MF loader ignores the unit declared in the file, so read it ourselves (→ mm).
+  const UNIT_MM = { micron: 0.001, millimeter: 1, centimeter: 10, inch: 25.4, foot: 304.8, meter: 1000 };
+  function unit3mf(buffer) {
+    const zip = unzipSync(new Uint8Array(buffer));
+    const names = Object.keys(zip).filter((n) => /\.model$/i.test(n));
+    const root = names.find((n) => /^\/?3D\/[^/]*\.model$/i.test(n)) || names[0];
+    if (!root) return 1;
+    const head = new TextDecoder().decode(zip[root].subarray(0, 8192));
+    const m = head.match(/<(?:\w+:)?model\b[^>]*?\sunit\s*=\s*["'](\w+)["']/i);
+    return (m && UNIT_MM[m[1].toLowerCase()]) || 1;
+  }
+
   async function parseFile(file) {
     const ext = file.name.split('.').pop().toLowerCase();
     let list = [];
@@ -231,7 +269,9 @@
     } else if (ext === 'obj') {
       list = collectMeshes(new OBJLoader().parse(await file.text()));
     } else if (ext === '3mf') {
-      const obj = new ThreeMFLoader().parse(await file.arrayBuffer());
+      const buf = await file.arrayBuffer();
+      const obj = new ThreeMFLoader().parse(buf);
+      obj.scale.setScalar(unit3mf(buf));
       obj.rotation.x = -Math.PI / 2;
       list = collectMeshes(obj);
     }
@@ -296,6 +336,67 @@
     let open = 0, nonManifold = 0;
     edges.forEach((c) => { if (c === 1) open++; else if (c > 2) nonManifold++; });
     return { verts: N, open, nonManifold, degenerate, watertight: open === 0 && nonManifold === 0 };
+  }
+
+  // Wall thickness: from random points on the surface, shoot a ray into the part and
+  // measure the distance to the opposite wall. A sample, not an exhaustive check.
+  function analyseWalls(geo) {
+    const p = geo.attributes.position.array;
+    const nt = p.length / 9;
+    if (nt > 1500000) return null;
+    const samples = Math.round(Math.max(40, Math.min(400, 5e7 / nt)));
+    const cum = new Float64Array(nt);
+    let sum = 0;
+    for (let t = 0, i = 0; t < nt; t++, i += 9) {
+      const ux = p[i + 3] - p[i], uy = p[i + 4] - p[i + 1], uz = p[i + 5] - p[i + 2];
+      const vx = p[i + 6] - p[i], vy = p[i + 7] - p[i + 1], vz = p[i + 8] - p[i + 2];
+      sum += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+      cum[t] = sum;
+    }
+    if (!sum) return null;
+    let seed = 1234567;                                    // fixed seed: same file, same result
+    const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    const out = [];
+    for (let k = 0; k < samples; k++) {
+      const target = ((k + rnd()) / samples) * sum;
+      let lo = 0, hi = nt - 1;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < target) lo = mid + 1; else hi = mid; }
+      const s = lo * 9;
+      let r1 = rnd(), r2 = rnd();
+      if (r1 + r2 > 1) { r1 = 1 - r1; r2 = 1 - r2; }
+      const ux = p[s + 3] - p[s], uy = p[s + 4] - p[s + 1], uz = p[s + 5] - p[s + 2];
+      const vx = p[s + 6] - p[s], vy = p[s + 7] - p[s + 1], vz = p[s + 8] - p[s + 2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const nl = Math.hypot(nx, ny, nz);
+      if (!nl) continue;
+      const dx = -nx / nl, dy = -ny / nl, dz = -nz / nl;   // into the material
+      const ox = p[s] + ux * r1 + vx * r2, oy = p[s + 1] + uy * r1 + vy * r2, oz = p[s + 2] + uz * r1 + vz * r2;
+      let best = Infinity, bestDot = 0;
+      for (let t = 0, i = 0; t < nt; t++, i += 9) {
+        if (t === lo) continue;
+        const ax = p[i + 3] - p[i], ay = p[i + 4] - p[i + 1], az = p[i + 5] - p[i + 2];
+        const bx = p[i + 6] - p[i], by = p[i + 7] - p[i + 1], bz = p[i + 8] - p[i + 2];
+        const hx = dy * bz - dz * by, hy = dz * bx - dx * bz, hz = dx * by - dy * bx;
+        const det = ax * hx + ay * hy + az * hz;
+        if (det >= 0) continue;                        // only faces the ray leaves through
+        const f = 1 / det;
+        const sx = ox - p[i], sy = oy - p[i + 1], sz = oz - p[i + 2];
+        const u = f * (sx * hx + sy * hy + sz * hz);
+        if (u < 0 || u > 1) continue;
+        const qx = sy * az - sz * ay, qy = sz * ax - sx * az, qz = sx * ay - sy * ax;
+        const v = f * (dx * qx + dy * qy + dz * qz);
+        if (v < 0 || u + v > 1) continue;
+        const d = f * (bx * qx + by * qy + bz * qz);
+        if (d > 1e-5 && d < best) {
+          best = d;
+          const mx = ay * bz - az * by, my = az * bx - ax * bz, mz = ax * by - ay * bx;
+          bestDot = (dx * mx + dy * my + dz * mz) / (Math.hypot(mx, my, mz) || 1);
+        }
+      }
+      // skip hits on slanted faces: those are edges and corners, not walls
+      if (best < Infinity) out.push(bestDot > 0.7 ? best : Infinity);
+    }
+    return out.length ? Float64Array.from(out).sort() : null;
   }
 
   // Orientation dependent: size, overhangs (>45°), bed contact.
@@ -418,9 +519,21 @@
     else if (ratio > 0.03) { score -= 4; warn('Supports required', `${pct}% overhang area. Support material is included in the price.`); }
     else ok('Minimal overhangs', 'Prints with little or no support material');
 
+    const limit = CFG.minWall[c.tech];
+    if (part.walls) {
+      const lim = (limit * 0.98) / c.s;
+      const thin = part.walls.filter((w) => w < lim).length / part.walls.length;
+      if (thin >= 0.03) {
+        const thinnest = part.walls[Math.floor(part.walls.length * 0.01)] * c.s;
+        const text = `About ${Math.max(1, Math.round(thin * 100))}% of the surface is thinner than ${limit} mm (down to ~${thinnest.toFixed(2)} mm). Thicken it or scale the model up.`;
+        if (thin > 0.25) { score -= 40; bad('Walls too thin to print', text); }
+        else { score -= 15; warn('Some thin walls', text); }
+      } else ok('Wall thickness looks good', `Sampled walls are ${limit} mm or thicker`);
+    } else warn('Wall check skipped', 'Very dense mesh. We will check the walls manually.');
+
     const minDim = Math.min(...dims), maxDim = Math.max(...dims);
     if (maxDim < 4) { score -= 22; bad('Model is extremely small', `Only ${maxDim.toFixed(2)} mm across. Are your file units cm or inches? Change "File units".`); }
-    else if (minDim < (c.tech === 'SLA' ? 0.3 : 0.8)) { score -= 15; warn('Very thin features', `Thinnest dimension is ${minDim.toFixed(2)} mm and may be fragile.`); }
+    else if (minDim < limit && !part.walls) { score -= 15; warn('Very thin features', `Thinnest dimension is ${minDim.toFixed(2)} mm and may be fragile.`); }
     else if (maxDim > 1500) { score -= 5; warn('Unusually large model', 'Is your file in mm? If it was exported in inches, check "File units".'); }
 
     if (c.tech === 'FDM' && part.orient.bedArea * c.s ** 2 < 40) {
@@ -461,7 +574,10 @@
     await nextFrame();
     const topo = analyseTopology(geo);
     const orient = analyseOrient(geo);
-    const part = { id: ++uid, name, geo, inv, topo, orient, colorsFor: null, s: defaultSettings(opts.material) };
+    showLoading('CHECKING WALL THICKNESS…');
+    await nextFrame();
+    const walls = analyseWalls(geo);
+    const part = { id: ++uid, name, geo, inv, topo, orient, walls, colorsFor: null, s: defaultSettings(opts.material) };
     if (opts.qty) part.s.qty = opts.qty;
     state.parts.push(part);
     // gentle unit guess for tiny models (common with files exported in cm / inches)
@@ -608,6 +724,8 @@
     el.drop.classList.toggle('is-hidden', has);
     el.toolbar.hidden = el.layerWrap.hidden = el.dims.hidden = el.partsWrap.hidden = el.analysis.hidden = !has;
     el.config.classList.toggle('is-disabled', !has);
+    el.config.inert = !has;
+    el.drop.inert = has;
     [el.btnWa, el.btnMail, el.btnCopy].forEach((b) => { b.disabled = !has; });
     if (!has) el.legend.hidden = true;
     renderParts();
@@ -722,20 +840,27 @@
     });
     const setup = state.parts.length ? CFG.pricing.setupFee : 0;
     const subtotal = material + machine + finish - discount + setup;
-    const express = state.express ? subtotal * (CFG.pricing.expressMultiplier - 1) : 0;
-    let total = subtotal + express;
-    const minApplied = state.parts.length > 0 && total < CFG.pricing.minimumOrder;
-    if (minApplied) total = CFG.pricing.minimumOrder;
-    const days = 3 + Math.ceil(hours / 20);
-    const lead = state.express ? `Express · ships in ${Math.max(2, Math.ceil(hours / 22) + 1)} days` : `Standard · ships in ${days}–${days + 2} working days`;
-    return { material, machine, finish, discount, setup, express, total, minApplied, hours, lead };
+    // minimum first, then express, so express always costs extra
+    const topUp = state.parts.length ? Math.max(0, CFG.pricing.minimumOrder - subtotal) : 0;
+    const minApplied = topUp > 0;
+    const base = subtotal + topUp;
+    const express = state.express ? base * (CFG.pricing.expressMultiplier - 1) : 0;
+    const total = base + express;
+    const perDay = CFG.pricing.hoursPerDay;
+    const days = 2 + Math.max(1, Math.ceil(hours / perDay.standard));
+    const expressDays = 1 + Math.max(1, Math.ceil(hours / perDay.express));
+    const expressText = expressDays <= 2 ? '48 h' : `${expressDays} days`;
+    const lead = state.express ? `Express · ships in ${expressText}` : `Standard · ships in ${days}–${days + 2} working days`;
+    return { material, machine, finish, discount, setup, topUp, express, expressText, total, minApplied, hours, lead };
   }
 
+  const expressPct = `+${Math.round((CFG.pricing.expressMultiplier - 1) * 100)}%`;
   function renderSummary() {
+    el.expressHint.textContent = `Ships in ${orderTotals().expressText} · ${expressPct}`;
     if (!state.parts.length) {
-      el.sumLines.innerHTML = '<li class="summary__empty">Upload a model to see live pricing.</li>';
+      el.sumLines.innerHTML = `<li class="summary__empty">Upload a model to see live pricing. Orders start at ${UI.money(CFG.pricing.minimumOrder)}.</li>`;
       [el.sumMaterial, el.sumMachine, el.sumFinish, el.sumDiscount, el.sumSetup].forEach((d) => { d.textContent = '–'; });
-      el.sumExpressRow.hidden = true;
+      el.sumExpressRow.hidden = el.sumMinRow.hidden = true;
       el.total.textContent = '–'; el.total._v = 0;
       el.lead.textContent = 'Lead time: –';
       el.note.textContent = '';
@@ -749,12 +874,14 @@
     el.sumFinish.textContent = o.finish ? UI.money(o.finish) : 'Included';
     el.sumDiscount.textContent = o.discount ? '−' + UI.money(o.discount) : '–';
     el.sumSetup.textContent = UI.money(o.setup);
+    el.sumMinRow.hidden = !o.topUp;
+    el.sumMin.textContent = UI.money(o.topUp);
     el.sumExpressRow.hidden = !state.express;
     el.sumExpressVal.textContent = UI.money(o.express);
     tweenNumber(el.total, o.total, (v) => UI.money(v));
     el.lead.textContent = o.lead;
     const notes = [];
-    if (o.minApplied) notes.push(`Minimum order value of ${UI.money(CFG.pricing.minimumOrder)} applied.`);
+    if (o.minApplied) notes.push(`Our minimum order is ${UI.money(CFG.pricing.minimumOrder)}. Adding more parts may not cost extra.`);
     if (state.parts.some((p) => p.fits === 'no')) notes.push('Includes oversize parts. Final price confirmed after review.');
     el.note.textContent = notes.join(' ');
   }
@@ -864,8 +991,6 @@
   });
 
   // file input + drag & drop
-  el.file.addEventListener('change', () => handleFiles(el.file.files));
-  el.sample.addEventListener('click', () => addSample());
   let dragDepth = 0;
   const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
   el.viewer.addEventListener('dragenter', (e) => {
@@ -889,7 +1014,6 @@
   window.addEventListener('drop', (e) => { if (hasFiles(e)) e.preventDefault(); });
 
   // cross-section events
-  document.addEventListener('v3:sample', (e) => addSample(e.detail));
   document.addEventListener('v3:material', (e) => {
     const m = matById(e.detail);
     state.defaultMaterial = m.id;
@@ -920,10 +1044,12 @@
       ...lines,
       '',
       `Setup & review: ${UI.money(o.setup)}`,
-      o.discount ? `Bulk discount: −${UI.money(o.discount)}` : null,
+      o.topUp ? `Minimum order top-up: ${UI.money(o.topUp)}` : null,
+      o.discount ? `Bulk discount (already in line totals): −${UI.money(o.discount)}` : null,
       state.express ? `Express production: +${UI.money(o.express)}` : null,
       `ESTIMATED TOTAL: ${UI.money(o.total)}`,
       o.lead,
+      'Delivery and taxes to be confirmed.',
       '',
       'I will attach my model file(s).',
     ].filter((x) => x !== null).join('\n');
@@ -947,4 +1073,6 @@
   });
 
   renderAll();
+  ready = true;
+  for (const run of pending.splice(0)) await run();
 })();
