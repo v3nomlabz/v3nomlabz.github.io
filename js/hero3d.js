@@ -1,5 +1,5 @@
 /* ==========================================================================
-   V3NOM LABZ — Hero: a live, layer-by-layer 3D print
+   V3NOM LABZ — Hero: a live, layer-by-layer 3D print hacker
    ========================================================================== */
 (async function () {
   'use strict';
