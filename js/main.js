@@ -77,17 +77,21 @@
   function closeMenu() {
     document.body.classList.remove('menu-open');
     burger.setAttribute('aria-expanded', 'false');
+    burger.setAttribute('aria-label', 'Open menu');
     $('#mobile-menu').setAttribute('aria-hidden', 'true');
-    if (lenis) lenis.start();
+    $('#mobile-menu').inert = true;
+    if (lenis && !document.body.classList.contains('is-loading')) lenis.start();
   }
   burger.addEventListener('click', () => {
     const open = !document.body.classList.contains('menu-open');
     document.body.classList.toggle('menu-open', open);
     burger.setAttribute('aria-expanded', String(open));
+    burger.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
     $('#mobile-menu').setAttribute('aria-hidden', String(!open));
+    $('#mobile-menu').inert = !open;
     if (lenis) open ? lenis.stop() : lenis.start();
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('menu-open')) { closeMenu(); burger.focus(); } });
 
   /* ---------- Nav state, progress, back-to-top, active link ---------- */
   const nav = $('#nav'), progress = $('#scroll-progress'), toTop = $('#to-top');
@@ -163,7 +167,7 @@
   (function preloader() {
     const el = $('#preloader'), bar = $('#preloader-bar'), pct = $('#preloader-pct');
     const start = performance.now();
-    const minTime = reduced ? 300 : 1700;
+    const minTime = reduced ? 0 : 500;
     let loaded = document.readyState === 'complete';
     window.addEventListener('load', () => { loaded = true; });
     const tick = (now) => {
@@ -172,15 +176,15 @@
       const v = Math.round(target * 100);
       bar.style.width = v + '%';
       pct.textContent = String(v).padStart(3, '0') + '%';
-      if ((target >= 1) || now - start > 5000) return finish();
+      if ((target >= 1) || now - start > 2500) return finish();
       requestAnimationFrame(tick);
     };
     function finish() {
       bar.style.width = '100%'; pct.textContent = '100%';
       if (animate) {
         gsap.timeline()
-          .to('.preloader__inner', { opacity: 0, y: -20, duration: 0.5, ease: 'power2.in' })
-          .to(el, { clipPath: 'inset(0 0 100% 0)', duration: 0.9, ease: 'expo.inOut' }, '-=0.1')
+          .to('.preloader__inner', { opacity: 0, y: -20, duration: 0.25, ease: 'power2.in' })
+          .to(el, { clipPath: 'inset(0 0 100% 0)', duration: 0.6, ease: 'expo.inOut' }, '-=0.1')
           .add(() => { el.remove(); }, '+=0')
           .add(heroIntro, '-=0.6');
       } else { el.remove(); heroIntro(); }
@@ -380,7 +384,7 @@
   /* ---------- Bento price ticker ---------- */
   (function ticker() {
     const el = $('#ticker');
-    const values = [349, 1290, 649, 2499, 189, 899];
+    const values = [349, 1290, 649, 2499, 219, 899];
     let i = 0, running = false;
     const step = () => {
       if (!running) return;
@@ -422,23 +426,50 @@
     const f = new FormData(form);
     return `Hi V3nom Labz!\n\nName: ${f.get('name') || ''}\nEmail: ${f.get('email') || ''}\nPhone: ${f.get('phone') || '-'}\nService: ${f.get('service')}\n\n${f.get('message') || ''}`;
   }
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    let ok = true;
+  // needEmail is false for WhatsApp: the chat itself is the reply channel
+  function validate(needEmail) {
+    let first = null;
     ['f-name', 'f-email', 'f-msg'].forEach((id) => {
       const input = document.getElementById(id);
-      const valid = input.value.trim() && (input.type !== 'email' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.value.trim()));
+      const v = input.value.trim();
+      const valid = input.type === 'email'
+        ? (v ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) : !needEmail)
+        : !!v;
       input.parentElement.classList.toggle('is-invalid', !valid);
-      if (!valid) ok = false;
+      input.setAttribute('aria-invalid', String(!valid));
+      if (!valid && !first) first = input;
     });
-    if (!ok) { toast('Please fill in your name, a valid email and a message.', true); return; }
+    if (!first) return true;
+    toast(needEmail ? 'Please fill in your name, a valid email and a message.' : 'Please add your name and a short message first.', true);
+    first.focus();
+    return false;
+  }
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!validate(true)) return;
     const f = new FormData(form);
     const subject = `New project enquiry: ${f.get('service')} (${f.get('name')})`;
+    const endpoint = CFG.contact.formEndpoint;
+    if (endpoint) {
+      const btn = $('button[type="submit"]', form);
+      btn.disabled = true;
+      try {
+        f.append('_subject', subject);
+        const res = await fetch(endpoint, { method: 'POST', body: f, headers: { Accept: 'application/json' } });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        form.reset();
+        toast('Message sent. We will get back to you soon.');
+      } catch (err) {
+        console.error('[V3nom] contact form', err);
+        toast('That did not send. Please use WhatsApp or email instead.', true);
+      } finally { btn.disabled = false; }
+      return;
+    }
     window.location.href = `mailto:${CFG.contact.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(formText())}`;
-    toast('Opening your email app…');
+    toast('Opening your email app. Nothing happened? Use WhatsApp instead.');
   });
-  form.addEventListener('input', (e) => e.target.parentElement.classList.remove('is-invalid'));
-  $('#f-wa').addEventListener('click', () => window.open(waLink(formText()), '_blank', 'noopener'));
+  form.addEventListener('input', (e) => { e.target.parentElement.classList.remove('is-invalid'); e.target.removeAttribute('aria-invalid'); });
+  $('#f-wa').addEventListener('click', () => { if (validate(false)) window.open(waLink(formText()), '_blank', 'noopener'); });
 
   /* Refresh ScrollTrigger once everything (fonts, images) has settled */
   window.addEventListener('load', () => { if (hasGSAP) ScrollTrigger.refresh(); });

@@ -19,6 +19,8 @@ python3 -m http.server 8080
 | What | Where |
 |---|---|
 | Email, WhatsApp number, location, hours, Instagram | `contact` |
+| Contact form endpoint (Formspree or similar; empty = opens the email app) | `contact.formEndpoint` |
+| Thinnest printable wall used by the wall check | `minWall` |
 | Currency (default ₹ INR) | `currency` |
 | Printer build volumes | `buildVolume` |
 | Setup fee, minimum order, machine hourly rates, express surcharge, bulk discounts | `pricing` |
@@ -40,7 +42,7 @@ For each model the browser computes the real **volume**, **surface area**, **hei
 
 - **FDM:** material = shell (≈1.6 mm skin) + infill% of the interior + estimated supports. Time = material ÷ flow rate (scaled by layer height) + per-layer overhead.
 - **Resin:** material = solid volume + supports + base. Time = layers × ~7 s. Extra copies share layers, so they cost less machine time.
-- **Price** = grams × price/g + hours × machine rate, × finish surcharge, − bulk discount, + setup fee, × express (optional), with a minimum order value.
+- **Price** = grams × price/g + hours × machine rate, × finish surcharge, − bulk discount, + setup fee, raised to the minimum order value, × express (optional).
 
 Tune the numbers in `config.js` until estimates match your slicer and your margins.
 

@@ -208,7 +208,8 @@
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     const wide = w > 1024;
-    layoutX = wide ? 44 : 0;
+    const tablet = !wide && w >= 640;
+    layoutX = wide ? 44 : tablet ? 78 : 0;
     camBase.set(0, wide ? 125 : 150, wide ? 310 : (w < 640 ? 470 : 400));
     lookAt.set(0, wide ? 48 : 70, 0);
     camera.updateProjectionMatrix();
