@@ -19,7 +19,7 @@ python3 -m http.server 8080
 | What | Where |
 |---|---|
 | Email, WhatsApp number, location, hours, Instagram | `contact` |
-| Contact form endpoint (Formspree or similar; empty = opens the email app) | `contact.formEndpoint` |
+| Contact form endpoint (Formspree or similar; empty = sends through WhatsApp or email) | `contact.formEndpoint` |
 | Thinnest printable wall used by the wall check | `minWall` |
 | Currency (default ₹ INR) | `currency` |
 | Printer build volumes | `buildVolume` |

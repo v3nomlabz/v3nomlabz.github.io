@@ -16,7 +16,7 @@ window.V3NOM = {
     instagram: 'https://www.instagram.com/v3nom.labz/',
     hours: 'Mon – Sat · 10:00 – 20:00',
     // Paste a form endpoint (e.g. 'https://formspree.io/f/xxxxxxx') to receive
-    // contact messages directly. Leave '' to open the visitor's email app instead.
+    // contact messages directly. Leave '' to send through WhatsApp or email instead.
     formEndpoint: '',
   },
 

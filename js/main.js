@@ -36,7 +36,16 @@
     if (lenis) lenis.scrollTo(el, { offset, duration: 1.4 });
     else window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY + offset, behavior: reduced ? 'auto' : 'smooth' });
   }
-  window.V3UI = { money: (n) => moneyFmt.format(Math.round(n)), toast, scrollTo: scrollToEl, reduced, animate };
+  // Computers often have no email app, so mailto: does nothing. Open Gmail's
+  // compose page there; phones handle mailto: properly.
+  function sendEmail(subject, body) {
+    const to = CFG.contact.email, su = encodeURIComponent(subject), b = encodeURIComponent(body);
+    if (finePointer) {
+      window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${su}&body=${b}`, '_blank', 'noopener');
+      toast(`Opening Gmail. Not a Gmail user? Write to ${to}`);
+    } else window.location.href = `mailto:${to}?subject=${su}&body=${b}`;
+  }
+  window.V3UI = { sendEmail, money: (n) => moneyFmt.format(Math.round(n)), toast, scrollTo: scrollToEl, reduced, animate };
 
   /* ---------- Contact details from config ---------- */
   const waLink = (text) => `https://wa.me/${CFG.contact.whatsapp}${text ? '?text=' + encodeURIComponent(text) : ''}`;
@@ -426,7 +435,17 @@
     const f = new FormData(form);
     return `Hi V3nom Labz!\n\nName: ${f.get('name') || ''}\nEmail: ${f.get('email') || ''}\nPhone: ${f.get('phone') || '-'}\nService: ${f.get('service')}\n\n${f.get('message') || ''}`;
   }
-  // needEmail is false for WhatsApp: the chat itself is the reply channel
+  // With a form endpoint set, the main button sends straight from the page.
+  // Without one it opens WhatsApp with the message filled in, and the second button emails.
+  const endpoint = CFG.contact.formEndpoint;
+  if (endpoint) {
+    $('#f-send-label').textContent = 'Send message';
+    $('#f-alt-label').textContent = 'Or WhatsApp us';
+  }
+  const sendWhatsApp = () => { if (validate(false)) window.open(waLink(formText()), '_blank', 'noopener'); };
+  const enquirySubject = () => { const f = new FormData(form); return `New project enquiry: ${f.get('service')} (${f.get('name')})`; };
+  // needEmail is only true when the page itself sends the message: otherwise the
+  // customer's own WhatsApp or email account is the reply address
   function validate(needEmail) {
     let first = null;
     ['f-name', 'f-email', 'f-msg'].forEach((id) => {
@@ -446,30 +465,27 @@
   }
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!endpoint) { sendWhatsApp(); return; }
     if (!validate(true)) return;
     const f = new FormData(form);
-    const subject = `New project enquiry: ${f.get('service')} (${f.get('name')})`;
-    const endpoint = CFG.contact.formEndpoint;
-    if (endpoint) {
-      const btn = $('button[type="submit"]', form);
-      btn.disabled = true;
-      try {
-        f.append('_subject', subject);
-        const res = await fetch(endpoint, { method: 'POST', body: f, headers: { Accept: 'application/json' } });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        form.reset();
-        toast('Message sent. We will get back to you soon.');
-      } catch (err) {
-        console.error('[V3nom] contact form', err);
-        toast('That did not send. Please use WhatsApp or email instead.', true);
-      } finally { btn.disabled = false; }
-      return;
-    }
-    window.location.href = `mailto:${CFG.contact.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(formText())}`;
-    toast('Opening your email app. Nothing happened? Use WhatsApp instead.');
+    const btn = $('button[type="submit"]', form);
+    btn.disabled = true;
+    try {
+      f.append('_subject', enquirySubject());
+      const res = await fetch(endpoint, { method: 'POST', body: f, headers: { Accept: 'application/json' } });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      form.reset();
+      toast('Message sent. We will get back to you soon.');
+    } catch (err) {
+      console.error('[V3nom] contact form', err);
+      toast('That did not send. Please use WhatsApp or email instead.', true);
+    } finally { btn.disabled = false; }
   });
   form.addEventListener('input', (e) => { e.target.parentElement.classList.remove('is-invalid'); e.target.removeAttribute('aria-invalid'); });
-  $('#f-wa').addEventListener('click', () => { if (validate(false)) window.open(waLink(formText()), '_blank', 'noopener'); });
+  $('#f-alt').addEventListener('click', () => {
+    if (endpoint) sendWhatsApp();
+    else if (validate(false)) sendEmail(enquirySubject(), formText());
+  });
 
   /* Refresh ScrollTrigger once everything (fonts, images) has settled */
   window.addEventListener('load', () => { if (hasGSAP) ScrollTrigger.refresh(); });

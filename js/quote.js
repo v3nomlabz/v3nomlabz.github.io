@@ -1036,7 +1036,7 @@
   });
   el.btnMail.addEventListener('click', () => {
     const subject = `Print quote ${REF} (${UI.money(orderTotals().total)})`;
-    window.location.href = `mailto:${CFG.contact.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(quoteText())}`;
+    UI.sendEmail(subject, quoteText());
   });
   el.btnCopy.addEventListener('click', async () => {
     const text = quoteText();
