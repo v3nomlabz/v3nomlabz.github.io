@@ -283,7 +283,10 @@
 
               <div class="field">
                 <label class="field__label">Colour <span class="mono" id="c-color-name"></span></label>
+                <div class="segmented" id="c-mode" role="radiogroup" aria-label="Single or multicolour"></div>
                 <div class="swatches" id="c-colors" role="radiogroup" aria-label="Colour"></div>
+                <div class="multi" id="c-multi" hidden></div>
+                <p class="field__hint" id="c-mode-hint"></p>
               </div>
 
               <div class="field">
@@ -339,6 +342,7 @@
               </ul>
               <dl class="summary__breakdown">
                 <div><dt>Printing</dt><dd id="sum-print">–</dd></div>
+                <div id="sum-multi-row" hidden><dt>Multicolour</dt><dd id="sum-multi">–</dd></div>
                 <div><dt>Finishing</dt><dd id="sum-finish">–</dd></div>
                 <div class="is-discount"><dt>Bulk discount</dt><dd id="sum-discount">–</dd></div>
                 <div><dt>Setup &amp; review</dt><dd id="sum-setup">–</dd></div>
@@ -388,7 +392,7 @@
             <span class="service__num mono">S-01</span>
             <h3>FDM Printing</h3>
             <p>Strong, cost-effective parts in PLA+, PETG, ABS+, ASA and TPU. Ideal for functional and large parts.</p>
-            <ul class="service__tags mono"><li>±0.1 mm</li><li>256 × 256 × 256 mm</li><li>0.12 mm layers</li></ul>
+            <ul class="service__tags mono"><li>±0.1 mm</li><li>256 × 256 × 256 mm</li><li>0.12 mm layers</li><li>Multicolour</li></ul>
           </article>
           <article class="card service tilt reveal">
             <div class="service__icon"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="7"/><path d="M24 6v5M24 37v5M6 24h5M37 24h5M11.3 11.3l3.5 3.5M33.2 33.2l3.5 3.5M36.7 11.3l-3.5 3.5M14.8 33.2l-3.5 3.5"/></svg></div>
@@ -654,6 +658,10 @@
           <details class="faq__item reveal">
             <summary>I don't have a 3D file. Can you help?<i></i></summary>
             <div class="faq__body"><p>Absolutely. Our design service turns sketches, photos, drawings or broken parts into print-ready models. Reach out with what you have and we will scope it.</p></div>
+          </details>
+          <details class="faq__item reveal">
+            <summary>Do you print in multicolour?<i></i></summary>
+            <div class="faq__body"><p>Yes, in PLA+, PETG, ABS+ and ASA, using any of the colours we stock in that material. Choose <b>Multicolour</b> in the quote lab. A painted 3MF from Bambu Studio, OrcaSlicer or PrusaSlicer keeps its colours. For any other file you can colour each part, or change colour at a height. Need a colour we do not list? Send us the file and we will quote it for you.</p></div>
           </details>
           <details class="faq__item reveal">
             <summary>Which material should I choose?<i></i></summary>

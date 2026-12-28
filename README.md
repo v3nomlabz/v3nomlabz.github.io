@@ -21,6 +21,8 @@ python3 -m http.server 8080
 | Email, WhatsApp number, location, hours, Instagram | `contact` |
 | Contact form endpoint (Formspree or similar; empty = sends through WhatsApp or email) | `contact.formEndpoint` |
 | Thinnest printable wall used by the wall check | `minWall` |
+| Multicolour charges by number of colours, extra time | `pricing.multicolor` |
+| Which materials allow multicolour (1 = normal charge, 2 = double, 0 = off) | `multicolor` on each material |
 | Currency (default ₹ INR) | `currency` |
 | Printer build volumes | `buildVolume` |
 | Setup fee, minimum order, machine hourly rates, express surcharge, bulk discounts | `pricing` |

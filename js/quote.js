@@ -18,7 +18,7 @@
     score: $('#q-score'), scoreRing: $('#q-score-ring'), checks: $('#q-checks'),
     sDims: $('#s-dims'), sVol: $('#s-vol'), sArea: $('#s-area'), sTris: $('#s-tris'), sWeight: $('#s-weight'), sTime: $('#s-time'),
     config: $('#q-config'), partName: $('#c-partname'), material: $('#c-material'), materialHint: $('#c-material-hint'),
-    colors: $('#c-colors'), colorName: $('#c-color-name'), quality: $('#c-quality'), infillWrap: $('#c-infill-wrap'),
+    colors: $('#c-colors'), mode: $('#c-mode'), multi: $('#c-multi'), modeHint: $('#c-mode-hint'), sumMultiRow: $('#sum-multi-row'), sumMulti: $('#sum-multi'), colorName: $('#c-color-name'), quality: $('#c-quality'), infillWrap: $('#c-infill-wrap'),
     infill: $('#c-infill'), infillVal: $('#c-infill-val'), finish: $('#c-finish'), scale: $('#c-scale'), unit: $('#c-unit'), qty: $('#c-qty'),
     sumLines: $('#sum-lines'), sumPrint: $('#sum-print'), sumFinish: $('#sum-finish'),
     sumDiscount: $('#sum-discount'), sumSetup: $('#sum-setup'), sumMinRow: $('#sum-min-row'), sumMin: $('#sum-min'), expressHint: $('#sum-express-hint'), browse: $('#q-browse'), add: $('#q-add'), sumExpressRow: $('#sum-express-row'), sumExpressVal: $('#sum-express-val'),
@@ -41,7 +41,7 @@
   const matById = (id) => CFG.materials.find((m) => m.id === id) || CFG.materials[0];
   const finishById = (id) => CFG.finishes.find((f) => f.id === id) || CFG.finishes[0];
   const colorOf = (part) => { const m = matById(part.s.material); return m.colors.find((c) => c.name === part.s.color) || m.colors[0]; };
-  const filament = (c) => c.color.grade || c.m.name;     // e.g. "PLA+ HS" for a colour stocked in another grade
+  const filament = (c) => (c.multi ? c.m.name : c.color.grade || c.m.name);     // e.g. "PLA+ HS" for a colour stocked in another grade
   const colorLabel = (c) => (c.grade ? `${c.name} (${c.grade})` : c.name);
 
   // Remember clicks made while the 3D engine is still downloading
@@ -56,14 +56,14 @@
   document.addEventListener('v3:sample', whenReady((e) => addSample(e.detail)));
 
   /* ---------- Load 3D engine ---------- */
-  let THREE, OrbitControls, STLLoader, OBJLoader, ThreeMFLoader, mergeGeometries, RoomEnvironment, unzipSync;
+  let THREE, OrbitControls, STLLoader, OBJLoader, parse3MF, mergeGeometries, RoomEnvironment, unzipSync;
   try {
-    [THREE, { OrbitControls }, { STLLoader }, { OBJLoader }, { ThreeMFLoader }, { mergeGeometries }, { RoomEnvironment }, { unzipSync }] = await Promise.all([
+    [THREE, { OrbitControls }, { STLLoader }, { OBJLoader }, { parse3MF }, { mergeGeometries }, { RoomEnvironment }, { unzipSync }] = await Promise.all([
       import('three'),
       import('three/addons/controls/OrbitControls.js'),
       import('three/addons/loaders/STLLoader.js'),
       import('three/addons/loaders/OBJLoader.js'),
-      import('three/addons/loaders/3MFLoader.js'),
+      import('./threemf.js'),
       import('three/addons/utils/BufferGeometryUtils.js'),
       import('three/addons/environments/RoomEnvironment.js'),
       import('three/addons/libs/fflate.module.js'),
@@ -243,20 +243,25 @@
     return list;
   }
 
-  // The 3MF loader ignores the unit declared in the file, so read it ourselves (→ mm).
-  const UNIT_MM = { micron: 0.001, millimeter: 1, centimeter: 10, inch: 25.4, foot: 304.8, meter: 1000 };
-  function unit3mf(buffer) {
-    const zip = unzipSync(new Uint8Array(buffer));
-    const names = Object.keys(zip).filter((n) => /\.model$/i.test(n));
-    const root = names.find((n) => /^\/?3D\/[^/]*\.model$/i.test(n)) || names[0];
-    if (!root) return 1;
-    const head = new TextDecoder().decode(zip[root].subarray(0, 8192));
-    const m = head.match(/<(?:\w+:)?model\b[^>]*?\sunit\s*=\s*["'](\w+)["']/i);
-    return (m && UNIT_MM[m[1].toLowerCase()]) || 1;
+  function geoFrom(positions) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    return g;
   }
 
+  // → { geo, bodies: body number per triangle (or null), colours: colours stored in the file (or null) }
   async function parseFile(file) {
     const ext = file.name.split('.').pop().toLowerCase();
+    if (ext === '3mf') {
+      const r = parse3MF(await file.arrayBuffer(), unzipSync);
+      const geo = geoFrom(r.positions).rotateX(-Math.PI / 2);
+      let colours = null;
+      if (r.colours) {
+        const own = r.colours.split ? geoFrom(r.colours.positions).rotateX(-Math.PI / 2) : null; // painted triangles are subdivided
+        colours = { hexes: r.colours.hexes, slots: r.colours.slots, geo: own };
+      }
+      return { geo, bodies: r.bodyCount > 1 ? r.bodies : null, colours };
+    }
     let list = [];
     if (ext === 'stl') {
       const g = new STLLoader().parse(await file.arrayBuffer());
@@ -264,16 +269,14 @@
       list = [positionsOnly(g)];
     } else if (ext === 'obj') {
       list = collectMeshes(new OBJLoader().parse(await file.text()));
-    } else if (ext === '3mf') {
-      const buf = await file.arrayBuffer();
-      const obj = new ThreeMFLoader().parse(buf);
-      obj.scale.setScalar(unit3mf(buf));
-      obj.rotation.x = -Math.PI / 2;
-      list = collectMeshes(obj);
     }
     list = list.filter((g) => g.getAttribute('position').count >= 3);
     if (!list.length) throw new Error('No mesh data found');
-    return list.length === 1 ? list[0] : mergeGeometries(list);
+    if (list.length === 1) return { geo: list[0], bodies: null, colours: null };
+    const bodies = new Uint16Array(list.reduce((n, g) => n + g.getAttribute('position').count / 3, 0));
+    let at = 0;
+    list.forEach((g, i) => { const n = g.getAttribute('position').count / 3; bodies.fill(i, at, at + n); at += n; });
+    return { geo: mergeGeometries(list), bodies, colours: null };
   }
 
   function centerOnPlate(geo) {
@@ -297,14 +300,16 @@
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       area += Math.sqrt(nx * nx + ny * ny + nz * nz) / 2;
     }
-    if (vol < 0) {
-      for (let i = 0; i < p.length; i += 9) {
-        for (let k = 0; k < 3; k++) { const t = p[i + 3 + k]; p[i + 3 + k] = p[i + 6 + k]; p[i + 6 + k] = t; }
-      }
-      geo.attributes.position.needsUpdate = true;
-      vol = -vol;
+    const flipped = vol < 0;
+    if (flipped) { flipFaces(geo); vol = -vol; }
+    return { vol, area, tris: p.length / 9, flipped };
+  }
+  function flipFaces(geo) {
+    const p = geo.attributes.position.array;
+    for (let i = 0; i < p.length; i += 9) {
+      for (let k = 0; k < 3; k++) { const t = p[i + 3 + k]; p[i + 3 + k] = p[i + 6 + k]; p[i + 6 + k] = t; }
     }
-    return { vol, area, tris: p.length / 9 };
+    geo.attributes.position.needsUpdate = true;
   }
 
   // Watertightness: weld vertices, count how many faces share each edge.
@@ -329,9 +334,39 @@
       if (a === b || b === c || a === c) { degenerate++; continue; }
       add(a, b); add(b, c); add(c, a);
     }
+    // separate shells: triangles connected through shared vertices
+    const parent = new Uint32Array(N).map((_, i) => i);
+    const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+    for (let t = 0; t < nt; t++) {
+      const a = find(ids[t * 3]);
+      parent[find(ids[t * 3 + 1])] = a;
+      parent[find(ids[t * 3 + 2])] = a;
+    }
+    const shells = new Uint32Array(nt);
+    for (let t = 0; t < nt; t++) shells[t] = find(ids[t * 3]);
+
     let open = 0, nonManifold = 0;
     edges.forEach((c) => { if (c === 1) open++; else if (c > 2) nonManifold++; });
-    return { verts: N, open, nonManifold, degenerate, watertight: open === 0 && nonManifold === 0 };
+    return { verts: N, open, nonManifold, degenerate, watertight: open === 0 && nonManifold === 0, shells };
+  }
+
+  // Turn body or shell numbers into 0..n-1, biggest first. Inner cavities belong to the
+  // part around them, so shells facing inwards are merged into the biggest part.
+  const MAX_BODIES = 24;
+  function findBodies(geo, labels) {
+    if (!labels) return null;
+    const p = geo.attributes.position.array, vols = new Map();
+    for (let t = 0, i = 0; t < labels.length; t++, i += 9) {
+      const v = (p[i] * (p[i + 4] * p[i + 8] - p[i + 5] * p[i + 7]) - p[i + 1] * (p[i + 3] * p[i + 8] - p[i + 5] * p[i + 6]) + p[i + 2] * (p[i + 3] * p[i + 7] - p[i + 4] * p[i + 6])) / 6;
+      vols.set(labels[t], (vols.get(labels[t]) || 0) + v);
+      if (vols.size > 5000) return null;
+    }
+    const order = [...vols].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k]) => k);
+    if (order.length < 2 || order.length > MAX_BODIES) return null;
+    const rank = new Map(order.map((k, i) => [k, i]));
+    const slots = new Uint16Array(labels.length);
+    for (let t = 0; t < labels.length; t++) slots[t] = rank.get(labels[t]) || 0;
+    return { count: order.length, slots };
   }
 
   // Wall thickness: from random points on the surface, shoot a ray into the part and
@@ -441,6 +476,109 @@
      ========================================================================== */
   const scaleOf = (part) => (part.s.scale / 100) * part.s.unit;
 
+  /* ---------- Multicolour ----------
+     part.s.multi   null (single colour), 'file', 'parts' or 'height'
+     part.s.fileMap / partMap   stock colour chosen for each file colour / body
+     part.s.bands   colour changes above the base colour: [{ h: mm, color }]
+     OTHER means "a colour you do not stock": that part is quoted by hand. */
+  const OTHER = 'other';
+  const MC = CFG.pricing.multicolor;
+  const MAX_COLOURS = MC.tiers[MC.tiers.length - 1].max;
+  const canMulti = (m) => m.multicolor > 0 && m.colors.length > 1;
+  const stockColour = (m, name) => m.colors.find((c) => c.name === name) || null;
+  const colourText = (m, name) => { const c = stockColour(m, name); return c ? colorLabel(c) : 'Not in stock'; };
+
+  const labCache = new Map();
+  function lab(hex) {
+    if (!labCache.has(hex)) {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.substr(i, 2), 16) / 255).map((v) => (v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92));
+      const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+      const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), y = f(0.2126 * r + 0.7152 * g + 0.0722 * b), z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+      labCache.set(hex, [116 * y - 16, 500 * (x - y), 200 * (y - z)]);
+    }
+    return labCache.get(hex);
+  }
+  function nearest(m, hex) {
+    const a = lab(hex);
+    return m.colors.map((c) => { const b = lab(c.hex); return { name: c.name, d: Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) }; }).sort((x, y) => x.d - y.d)[0];
+  }
+  const CLOSE = 18; // colour difference small enough to accept without asking
+
+  function mapFileColours(part) {
+    const m = matById(part.s.material);
+    const picks = part.colours.hexes.map((h) => nearest(m, h));
+    part.s.fileMap = picks.map((x) => x.name);
+    // the customer confirms whenever a colour is not a close match, or two file colours became one
+    part.s.confirmed = picks.every((x) => x.d <= CLOSE) && new Set(part.s.fileMap).size === picks.length;
+  }
+  const colourSources = (part) => [
+    part.colours && part.colours.hexes.length <= MAX_COLOURS && { id: 'file', label: 'From file' },
+    part.bodies && { id: 'parts', label: 'By part' },
+    { id: 'height', label: 'By height' },
+  ].filter(Boolean);
+  function setMulti(part, mode) {
+    const m = matById(part.s.material), s = part.s;
+    s.multi = mode && canMulti(m) ? mode : null;
+    const second = m.colors.find((c) => c.name !== s.color) || m.colors[0];
+    if (s.multi === 'file' && !s.fileMap) mapFileColours(part);
+    if (s.multi === 'parts' && !s.partMap) s.partMap = Array.from({ length: part.bodies.count }, (_, i) => (i ? second.name : s.color));
+    if (s.multi === 'height' && !s.bands) s.bands = [{ h: part.orient.size.y * scaleOf(part) / 2, color: second.name }];
+    ensureTwoColours(part);
+  }
+  // never open multicolour with everything in one colour
+  function ensureTwoColours(part) {
+    const s = part.s;
+    if (s.multi === 'file' || !s.multi || new Set(slotNames(part)).size > 1) return;
+    const other = matById(s.material).colors.find((c) => c.name !== slotNames(part)[0]).name;
+    if (s.multi === 'height') s.bands[0].color = other; else s.partMap[1] = other;
+  }
+  function remapMaterial(part, before, previousColour) {
+    const m = matById(part.s.material), s = part.s;
+    // keep different colours different where the new material has enough of them
+    const names = [...new Set([...(s.multi === 'parts' ? s.partMap : [previousColour]), ...(s.bands || []).map((x) => x.color), ...(s.partMap || [])])];
+    const to = new Map(names.filter((n) => n === OTHER || stockColour(m, n)).map((n) => [n, n]));
+    names.filter((n) => !to.has(n)).forEach((n) => {
+      const used = new Set(to.values()), old = stockColour(before, n);
+      const free = m.colors.filter((c) => !used.has(c.name));
+      to.set(n, nearest({ colors: free.length ? free : m.colors }, old ? old.hex : m.colors[0].hex).name);
+    });
+    const swap = (name) => to.get(name);
+    if (!stockColour(m, s.color) || s.multi === 'height') s.color = s.bands || s.partMap ? to.get(previousColour) || m.colors[0].name : m.colors[0].name;
+    if (s.partMap) s.partMap = s.partMap.map(swap);
+    if (s.bands) s.bands.forEach((b) => { b.color = swap(b.color); });
+    if (s.fileMap) mapFileColours(part);
+    if (!canMulti(m)) s.multi = null;
+  }
+  const sortedBands = (part) => part.s.bands.slice().sort((a, b) => a.h - b.h);
+  const slotNames = (part) => (part.s.multi === 'file' ? part.s.fileMap : part.s.multi === 'parts' ? part.s.partMap : [part.s.color, ...sortedBands(part).map((b) => b.color)]);
+
+  function multiInfo(part, m) {
+    // a file with more colours than we price automatically always goes to a manual quote
+    if (!part.s.multi) return null;
+    const names = [...new Set(slotNames(part))];
+    const tier = MC.tiers.find((t) => names.length <= t.max);
+    const manual = names.includes(OTHER) || !tier;
+    return { names, count: names.length, manual, fee: manual || names.length < 2 ? 0 : tier.fee * m.multicolor };
+  }
+
+  // Rough number of filament swaps, for the studio: how many colours appear in each layer.
+  function countSwaps(part, layer) {
+    if (part.s.multi === 'height') { const n = slotNames(part); return n.slice(1).filter((x, i) => x !== n[i]).length; }
+    const { geo, slots } = colouredGeo(part);
+    const names = slotNames(part), ids = names.map((n) => names.indexOf(n));
+    const p = geo.attributes.position.array, s = scaleOf(part);
+    const layers = Math.min(20000, Math.ceil((part.orient.size.y * s) / layer));
+    const seen = new Uint32Array(layers);
+    for (let t = 0, i = 0; t < slots.length; t++, i += 9) {
+      const lo = Math.min(p[i + 1], p[i + 4], p[i + 7]) * s / layer, hi = Math.max(p[i + 1], p[i + 4], p[i + 7]) * s / layer;
+      const bit = 1 << ids[slots[t]];
+      for (let l = Math.max(0, Math.floor(lo + 0.01)); l < Math.min(layers, Math.max(Math.ceil(hi - 0.01), Math.floor(lo + 0.01) + 1)); l++) seen[l] |= bit;
+    }
+    let swaps = 0, prev = 0;
+    seen.forEach((v) => { let n = 0; for (let x = v; x; x &= x - 1) n++; if (n) { swaps += n - 1 + (prev && !(prev & v) ? 1 : 0); prev = v; } });
+    return swaps;
+  }
+
   function calcPart(part) {
     const m = matById(part.s.material);
     const q = CFG.qualities.find((x) => x.id === part.s.quality) || CFG.qualities.find((x) => x.id === 'standard');
@@ -454,19 +592,24 @@
     const infill = Math.max(0, vol - shell) * (part.s.infill / 100);
     const matCm3 = shell + infill + supportCm3;
     const flow = 14 * (q.layer / 0.2);                     // cm³ per hour
-    const hours = matCm3 / flow + (layers * 3) / 3600 + 0.05;
+    const baseHours = matCm3 / flow + (layers * 3) / 3600 + 0.05;
     const grams = matCm3 * m.density * 1.03;
     const qty = part.s.qty;
     const material = grams * m.pricePerGram * qty;
-    const machine = hours * CFG.pricing.machineRate * qty;
+    const multi = multiInfo(part, m);
+    const isMulti = !!multi && (multi.count > 1 || multi.manual);
+    const hours = baseHours * (isMulti ? MC.timeFactor : 1);   // the fee already covers the extra time
+    const machine = baseHours * CFG.pricing.machineRate * qty;
     const fin = finishById(part.s.finish);
     const finish = (material + machine) * (fin.mult - 1);
     const gross = material + machine + finish;
     const tier = CFG.pricing.bulkDiscounts.slice().sort((a, b) => b.min - a.min).find((d) => qty >= d.min);
     const discount = tier ? gross * tier.off : 0;
-    const total = gross - discount;
+    const fee = multi ? multi.fee * qty : 0;
+    const manual = !!multi && multi.manual;
+    const total = gross - discount + fee;
     return {
-      m, color: colorOf(part), q, s, vol, area, size, layers, grams, hours, material, machine, finish, discount, total,
+      multi: isMulti ? multi : null, fee, manual, m, color: colorOf(part), q, s, vol, area, size, layers, grams, hours, material, machine, finish, discount, total,
       discountPct: tier ? tier.off : 0, machineHours: hours * qty,
     };
   }
@@ -546,6 +689,7 @@
     return {
       material: m.id, color: m.colors[0].name, quality: (qs.find((q) => q.id === 'standard') || qs[0]).id,
       infill: 20, finish: CFG.finishes[0].id, scale: 100, unit: 1, qty: 1,
+      multi: null, fileMap: null, partMap: null, bands: null, confirmed: true,
     };
   }
 
@@ -553,18 +697,32 @@
   function hideLoading() { el.loading.hidden = true; }
 
   async function ingest(name, geo, opts = {}) {
+    const colours = opts.colours || null;
     centerOnPlate(geo);
     const inv = analyseInvariant(geo);
     geo.computeVertexNormals();
+    if (colours && colours.geo) {
+      centerOnPlate(colours.geo);
+      if (inv.flipped) flipFaces(colours.geo);
+      colours.geo.computeVertexNormals();
+    }
     showLoading('CHECKING MESH INTEGRITY…');
     await nextFrame();
     const topo = analyseTopology(geo);
+    const bodies = findBodies(geo, opts.bodies) || findBodies(geo, topo.shells);
+    topo.shells = null;
     const orient = analyseOrient(geo);
     showLoading('CHECKING WALL THICKNESS…');
     await nextFrame();
     const walls = analyseWalls(geo);
-    const part = { id: ++uid, name, geo, inv, topo, orient, walls, colorsFor: null, s: defaultSettings(opts.material) };
+    const part = { id: ++uid, name, geo, inv, topo, orient, walls, bodies, colours, colorsFor: null, cutGeo: null, s: defaultSettings(opts.material) };
     if (opts.color) part.s.color = opts.color;
+    if (colours) {
+      if (!canMulti(matById(part.s.material))) part.s.material = CFG.materials.find(canMulti).id;
+      if (!stockColour(matById(part.s.material), part.s.color)) part.s.color = matById(part.s.material).colors[0].name;
+      if (colours.hexes.length > MAX_COLOURS) UI.toast(`This file has ${colours.hexes.length} colours. Send it to us for a manual quote.`, true);
+      else setMulti(part, 'file');
+    }
     state.parts.push(part);
     // gentle unit guess for tiny models (common with files exported in cm / inches)
     const maxDim = Math.max(orient.size.x, orient.size.y, orient.size.z);
@@ -583,10 +741,10 @@
       showLoading(`READING ${f.name.toUpperCase()}…`);
       await nextFrame();
       try {
-        const geo = await parseFile(f);
+        const { geo, bodies, colours } = await parseFile(f);
         showLoading('ANALYSING GEOMETRY…');
         await nextFrame();
-        await ingest(f.name, geo);
+        await ingest(f.name, geo, { bodies, colours });
         added++;
       } catch (err) {
         console.error(err);
@@ -620,7 +778,7 @@
       if (next) selectPart(next.id, true);
       else clearViewer();
     }
-    setTimeout(() => p.geo.dispose(), 100);
+    setTimeout(() => { p.geo.dispose(); p.cutGeo?.dispose(); p.colours?.geo?.dispose(); }, 100);
     renderAll();
   }
 
@@ -636,9 +794,72 @@
     if (lum < 0.02) c.set('#22282a');
     return c;
   }
+  // Geometry plus a slot number per triangle for the current multicolour mode
+  function colouredGeo(part) {
+    if (part.s.multi === 'file') return { geo: part.colours.geo || part.geo, slots: part.colours.slots };
+    if (part.s.multi === 'parts') return { geo: part.geo, slots: part.bodies.slots };
+    const cut = cutByHeight(part.geo.attributes.position.array, sortedBands(part).map((b) => b.h / scaleOf(part)));
+    part.cutGeo?.dispose();
+    part.cutGeo = geoFrom(cut.positions);
+    part.cutGeo.computeVertexNormals();
+    part.cutGeo.computeBoundingBox();
+    part.cutGeo.computeBoundingSphere();
+    return { geo: part.cutGeo, slots: cut.slots };
+  }
+  // Split triangles that cross a colour change, so the edge between colours is sharp
+  function cutByHeight(src, heights) {
+    let tris = src, slots = new Uint16Array(src.length / 9);
+    heights.forEach((h, band) => {
+      const out = [], tag = [];
+      const chunks = [];
+      const flush = () => { chunks.push([Float32Array.from(out), Uint16Array.from(tag)]); out.length = tag.length = 0; };
+      const tri = (a, b, c, s) => { out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); tag.push(s); };
+      const lerp = (a, b) => { const t = (h - a[1]) / (b[1] - a[1]); return [a[0] + (b[0] - a[0]) * t, h, a[2] + (b[2] - a[2]) * t]; };
+      for (let t = 0, i = 0; t < slots.length; t++, i += 9) {
+        const v = [[tris[i], tris[i + 1], tris[i + 2]], [tris[i + 3], tris[i + 4], tris[i + 5]], [tris[i + 6], tris[i + 7], tris[i + 8]]];
+        const up = v.map((q) => q[1] > h), n = up.filter(Boolean).length;
+        if (n === 0 || (n < 3 && Math.max(v[0][1], v[1][1], v[2][1]) - h < 1e-6)) tri(...v, slots[t]);
+        else if (n === 3) tri(...v, band + 1);
+        else {
+          const k = up.indexOf(n === 1), a = v[k], b = v[(k + 1) % 3], c = v[(k + 2) % 3]; // a is alone on its side
+          const ab = lerp(a, b), ac = lerp(a, c);
+          const alone = n === 1 ? band + 1 : slots[t], rest = n === 1 ? slots[t] : band + 1;
+          tri(a, ab, ac, alone); tri(ab, b, c, rest); tri(ab, c, ac, rest);
+        }
+        if (tag.length > 60000) flush();
+      }
+      flush();
+      const total = chunks.reduce((n, c) => n + c[1].length, 0);
+      tris = new Float32Array(total * 9); slots = new Uint16Array(total);
+      let at = 0;
+      chunks.forEach(([p, s]) => { tris.set(p, at * 9); slots.set(s, at); at += s.length; });
+    });
+    return { positions: tris === src ? src.slice() : tris, slots };
+  }
+  let shownSlots = null; // slots of the geometry on screen, used when the model is clicked
+  function paintSlots(part) {
+    const m = matById(part.s.material);
+    const { geo, slots } = colouredGeo(part);
+    const rgb = slotNames(part).map((n) => { const c = stockColour(m, n); return c ? displayColor(c.hex) : new THREE.Color('#ff3bd0'); });
+    const col = new Float32Array(slots.length * 9);
+    for (let t = 0, i = 0; t < slots.length; t++) {
+      const c = rgb[slots[t]] || rgb[0];
+      for (let k = 0; k < 3; k++) { col[i++] = c.r; col[i++] = c.g; col[i++] = c.b; }
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    part.colorsFor = null;
+    shownSlots = slots;
+    return geo;
+  }
   function applyAppearance(part) {
     if (!outerMesh) return;
-    if (view.overhang) {
+    let shown = part.geo;
+    shownSlots = null;
+    if (part.s.multi && !view.overhang) {
+      shown = paintSlots(part);
+      modelMat.vertexColors = true;
+      modelMat.color.set(0xffffff);
+    } else if (view.overhang) {
       overhangColors(part);
       modelMat.vertexColors = true;
       modelMat.color.set(0xffffff);
@@ -646,6 +867,7 @@
       modelMat.vertexColors = false;
       modelMat.color.copy(displayColor(colorOf(part).hex));
     }
+    outerMesh.geometry = innerMesh.geometry = shown;
     modelMat.roughness = 0.45;
     modelMat.wireframe = view.wire;
     innerMesh.visible = !view.wire;
@@ -690,6 +912,7 @@
      RENDER UI
      ========================================================================== */
   function selectPart(id, refit) {
+    if (id !== state.activeId) pickedSlot = -1;
     state.activeId = id;
     const part = active();
     if (!part) return;
@@ -719,14 +942,19 @@
     renderSummary();
   }
 
+  function thumbFill(p) {
+    if (!p.calc.multi) return p.calc.color.hex;
+    const n = p.calc.multi.names.map((x) => stockColour(p.calc.m, x)?.hex || '#ff3bd0');
+    return `conic-gradient(${n.map((h, i) => `${h} ${(i / n.length) * 100}% ${((i + 1) / n.length) * 100}%`).join(', ')})`;
+  }
   function renderParts() {
     el.parts.innerHTML = state.parts.map((p) => `
       <div class="part ${p.id === state.activeId ? 'is-active' : ''}" data-id="${p.id}" role="button" tabindex="0" aria-label="Select ${esc(p.name)}">
         <span class="part__status ${p.check.lvl}"></span>
-        <span class="part__thumb" style="color:${p.calc.color.hex}"><i style="background:${p.calc.color.hex}"></i></span>
+        <span class="part__thumb" style="color:${p.calc.color.hex}"><i style="background:${thumbFill(p)}"></i></span>
         <span class="part__info">
           <span class="part__name">${esc(p.name)}</span>
-          <span class="part__meta">${filament(p.calc)} · ×${p.s.qty} · <b>${UI.money(p.calc.total)}</b></span>
+          <span class="part__meta">${filament(p.calc)} · ×${p.s.qty} · <b>${p.calc.manual ? 'Manual quote' : UI.money(p.calc.total)}</b></span>
         </span>
         <button class="part__remove" data-remove="${p.id}" type="button" aria-label="Remove ${esc(p.name)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </div>`).join('');
@@ -761,6 +989,120 @@
 
   buildSegmented(el.quality, CFG.qualities.map((q) => ({ id: q.id, label: q.layer.toFixed(2), sub: q.name })), (id) => setSetting('quality', id));
 
+  buildSegmented(el.mode, [{ id: 'single', label: 'Single colour' }, { id: 'multi', label: 'Multicolour' }], (id) => {
+    const p = active();
+    if (!p) return;
+    if (id === 'multi' && !canMulti(matById(p.s.material))) { UI.toast(multiReason(matById(p.s.material)), true); return; }
+    updateMulti(p, () => setMulti(p, id === 'multi' ? p.lastMulti || colourSources(p)[0].id : null));
+  });
+  const multiReason = (m) => (m.multicolor ? `We stock ${m.name} in one colour only. Try PLA+ or PETG for multicolour.` : `Multicolour is not available in ${m.name}.`);
+
+  // Run a colour change, then refresh price, preview and controls
+  function updateMulti(p, change) {
+    change();
+    if (p.s.multi) p.lastMulti = p.s.multi;
+    applyAppearance(p);
+    renderAll();
+  }
+
+  const swatchRow = (m, chosen, slot) => `<div class="swatches swatches--sm" role="radiogroup" aria-label="Colour">${m.colors.map((c) =>
+    `<button type="button" class="swatch${c.look ? ' is-' + c.look : ''}${c.name === chosen ? ' is-on' : ''}" role="radio" aria-checked="${c.name === chosen}" data-slot="${slot}" data-color="${c.name}" style="background-color:${c.hex}" title="${colorLabel(c)}" aria-label="${colorLabel(c)}"></button>`).join('')}<button type="button" class="swatch swatch--other${chosen === OTHER ? ' is-on' : ''}" role="radio" aria-checked="${chosen === OTHER}" data-slot="${slot}" data-color="${OTHER}" title="Another colour (manual quote)" aria-label="Another colour, manual quote">?</button></div>`;
+  let pickedSlot = -1;
+
+  function renderMulti(p) {
+    const m = matById(p.s.material), s = p.s, info = multiInfo(p, m);
+    const sources = colourSources(p);
+    const row = (slot, title, sub, chosen, extra = '') => `<li class="multi__row${slot === pickedSlot ? ' is-picked' : ''}" data-row="${slot}"><div class="multi__head"><b>${title}</b><span class="mono">${sub}</span></div>${extra}${swatchRow(m, chosen, slot)}</li>`;
+    let rows = '', help = '';
+    if (s.multi === 'file') {
+      help = 'Colours found in your file. Pick the stock colour for each one.';
+      rows = p.colours.hexes.map((h, i) => row(i, `<i class="multi__dot" style="background:${h}"></i>File colour ${i + 1}`, `→ ${colourText(m, s.fileMap[i])}`, s.fileMap[i])).join('');
+    } else if (s.multi === 'parts') {
+      help = 'Click a part on the model to find it here, then pick its colour.';
+      rows = s.partMap.map((n, i) => row(i, `Part ${i + 1}`, colourText(m, n), n)).join('');
+    } else {
+      const top = p.orient.size.y * scaleOf(p);
+      help = 'The colour changes at the height you set, across the whole layer.';
+      rows = row('base', 'From the bottom', colourText(m, s.color), s.color) + s.bands.map((b, i) =>
+        row(i, `<label for="band-${i}">From height</label>`, colourText(m, b.color), b.color,
+          `<div class="multi__height"><input type="range" class="range" data-band="${i}" min="0" max="1000" value="${Math.round((b.h / top) * 1000)}" style="--p:${(b.h / top) * 100}%" aria-label="Height of colour change ${i + 1}"><span class="input-group"><input type="number" id="band-${i}" data-band-mm="${i}" min="0" max="${top.toFixed(1)}" step="0.1" value="${b.h.toFixed(1)}" inputmode="decimal"><span>mm</span></span><button type="button" class="multi__remove" data-del="${i}" aria-label="Remove colour change ${i + 1}">✕</button></div>`)).join('');
+    }
+    const scroll = $('.multi__rows', el.multi)?.scrollTop || 0;
+    el.multi.innerHTML = `
+      ${sources.length > 1 ? `<div class="chips" role="radiogroup" aria-label="How to choose colours">${sources.map((x) => `<button type="button" class="chip${x.id === s.multi ? ' is-on' : ''}" role="radio" aria-checked="${x.id === s.multi}" data-source="${x.id}">${x.label}</button>`).join('')}</div>` : ''}
+      <p class="field__hint">${help}</p>
+      <ul class="multi__rows" data-lenis-prevent>${rows}</ul>
+      ${s.multi === 'height' && s.bands.length < MAX_COLOURS - 1 ? '<button type="button" class="multi__add" data-add>+ Add a colour change</button>' : ''}
+      ${s.multi === 'file' && !s.confirmed ? '<div class="multi__confirm"><span>Some colours are not an exact match. These are the closest we stock.</span><button type="button" class="chip is-on" data-confirm>Looks right</button></div>' : ''}
+      <p class="multi__fee">${info.manual ? 'Uses a colour we do not stock. Send us the file and we will quote it by hand.'
+        : info.count < 2 ? 'Pick at least two different colours.' : `${info.count} colours · <b>+${UI.money(info.fee)}</b> per print · takes about ${Math.round((MC.timeFactor - 1) * 100)}% longer`}</p>`;
+    const list = $('.multi__rows', el.multi);
+    if (list) list.scrollTop = scroll;
+  }
+
+  const setSlot = (p, slot, name) => {
+    if (p.s.multi === 'file') { p.s.fileMap[+slot] = name; p.s.confirmed = true; }
+    else if (p.s.multi === 'parts') p.s.partMap[+slot] = name;
+    else if (slot === 'base') p.s.color = name;
+    else p.s.bands[+slot].color = name;
+  };
+  el.multi.addEventListener('click', (e) => {
+    const p = active(), b = e.target.closest('button');
+    if (!p || !b) return;
+    const d = b.dataset;
+    if (d.source) updateMulti(p, () => { pickedSlot = -1; setMulti(p, d.source); });
+    else if (d.color) {
+      const focus = `[data-slot="${d.slot}"][data-color="${d.color}"]`;
+      if (d.slot === 'base' && d.color === OTHER) { UI.toast('For another base colour, please send us the file for a manual quote.', true); return; }
+      updateMulti(p, () => setSlot(p, d.slot, d.color));
+      $(focus, el.multi)?.focus({ preventScroll: true });
+    } else if (d.del !== undefined) updateMulti(p, () => { p.s.bands.splice(+d.del, 1); if (!p.s.bands.length) { p.s.bands = null; setMulti(p, null); } });
+    else if (d.add !== undefined) {
+      const top = p.orient.size.y * scaleOf(p), last = Math.max(...p.s.bands.map((x) => x.h));
+      const m = matById(p.s.material), used = slotNames(p);
+      updateMulti(p, () => p.s.bands.push({ h: (last + top) / 2, color: (m.colors.find((c) => !used.includes(c.name)) || m.colors[0]).name }));
+    } else if (d.confirm !== undefined) updateMulti(p, () => { p.s.confirmed = true; });
+  });
+  const bandTo = (p, i, mm) => { const top = p.orient.size.y * scaleOf(p); p.s.bands[i].h = Math.max(top * 0.005, Math.min(top * 0.995, mm || 0)); };
+  let bandFrame = 0;
+  el.multi.addEventListener('input', (e) => {
+    const p = active(), i = e.target.dataset.band;
+    if (!p || i === undefined) return;
+    const top = p.orient.size.y * scaleOf(p);
+    bandTo(p, +i, (e.target.value / 1000) * top);
+    e.target.style.setProperty('--p', e.target.value / 10 + '%');
+    $(`[data-band-mm="${i}"]`, el.multi).value = p.s.bands[+i].h.toFixed(1);
+    cancelAnimationFrame(bandFrame);
+    bandFrame = requestAnimationFrame(() => applyAppearance(p)); // live preview while dragging
+  });
+  el.multi.addEventListener('change', (e) => {
+    const p = active(), i = e.target.dataset.bandMm;
+    if (!p) return;
+    if (i !== undefined) updateMulti(p, () => bandTo(p, +i, parseFloat(e.target.value)));
+    else if (e.target.dataset.band !== undefined) updateMulti(p, () => {});
+  });
+
+  // Click the model to find that part or colour in the list
+  if (renderer) {
+    const ray = new THREE.Raycaster();
+    let down = null;
+    renderer.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const p = active();
+      if (!p || !down || !shownSlots || p.s.multi === 'height' || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+      const r = renderer.domElement.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+      const hit = ray.intersectObject(outerMesh)[0];
+      if (!hit) return;
+      pickedSlot = shownSlots[hit.faceIndex];
+      renderMulti(p);
+      const list = $('.multi__rows', el.multi), li = $(`[data-row="${pickedSlot}"]`, el.multi);
+      if (li) { list.scrollTop = li.offsetTop - list.offsetTop - 8; }
+      const label = p.s.multi === 'file' ? `File colour ${pickedSlot + 1}` : `Part ${pickedSlot + 1}`;
+      UI.toast(`${label} selected. Pick its colour under Configure.`);
+    });
+  }
+
   let builtColorsFor = null;
 
   function renderConfig() {
@@ -782,7 +1124,15 @@
         `<button type="button" class="swatch${c.look ? ' is-' + c.look : ''}" role="radio" data-color="${c.name}" style="background-color:${c.hex}" title="${colorLabel(c)}" aria-label="${colorLabel(c)}"></button>`).join('');
     }
     $$('.swatch', el.colors).forEach((b) => { const on = b.dataset.color === p.s.color; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', on); });
-    el.colorName.textContent = colorLabel(p.calc.color);
+    const multi = !!p.s.multi;
+    syncSegmented(el.mode, multi ? 'multi' : 'single');
+    el.colorName.textContent = multi ? `${multiInfo(p, m).count} colour${multiInfo(p, m).count > 1 ? 's' : ''}` : colorLabel(p.calc.color);
+    el.colors.hidden = multi;
+    el.multi.hidden = !multi;
+    if (multi) renderMulti(p);
+    el.modeHint.textContent = !canMulti(m) ? multiReason(m)
+      : p.colours && p.colours.hexes.length > MAX_COLOURS ? `Your file has ${p.colours.hexes.length} colours. Send it to us for a manual quote.`
+      : p.colours && !multi ? 'Your file has colours in it. Choose Multicolour to keep them.' : '';
 
     syncSegmented(el.quality, p.s.quality);
     syncSegmented(el.finish, p.s.finish);
@@ -816,16 +1166,18 @@
   }
 
   function orderTotals() {
-    let material = 0, machine = 0, finish = 0, discount = 0, hours = 0;
-    state.parts.forEach((p) => {
-      material += p.calc.material; machine += p.calc.machine; finish += p.calc.finish; discount += p.calc.discount; hours += p.calc.machineHours;
+    let material = 0, machine = 0, finish = 0, discount = 0, fee = 0, hours = 0;
+    const priced = state.parts.filter((p) => !p.calc.manual), manual = state.parts.length - priced.length;
+    state.parts.forEach((p) => { hours += p.calc.machineHours; });
+    priced.forEach((p) => {
+      fee += p.calc.fee; material += p.calc.material; machine += p.calc.machine; finish += p.calc.finish; discount += p.calc.discount;
     });
-    const setup = state.parts.length ? CFG.pricing.setupFee : 0;
+    const setup = priced.length ? CFG.pricing.setupFee : 0;
     const subtotal = material + machine + finish - discount + setup;
     // minimum first, then express, so express always costs extra
-    const topUp = state.parts.length ? Math.max(0, CFG.pricing.minimumOrder - subtotal) : 0;
+    const topUp = priced.length ? Math.max(0, CFG.pricing.minimumOrder - subtotal) : 0;
     const minApplied = topUp > 0;
-    const base = subtotal + topUp;
+    const base = subtotal + topUp + fee;   // multicolour is always extra, even on minimum orders
     const express = state.express ? base * (CFG.pricing.expressMultiplier - 1) : 0;
     const total = base + express;
     const perDay = CFG.pricing.hoursPerDay;
@@ -833,7 +1185,7 @@
     const expressDays = 1 + Math.max(1, Math.ceil(hours / perDay.express));
     const expressText = expressDays <= 2 ? '48 h' : `${expressDays} days`;
     const lead = state.express ? `Express · ships in ${expressText}` : `Standard · ships in ${days}–${days + 2} working days`;
-    return { material, machine, finish, discount, setup, topUp, express, expressText, total, minApplied, hours, lead };
+    return { priced: priced.length, manual, fee, material, machine, finish, discount, setup, topUp, express, expressText, total, minApplied, hours, lead };
   }
 
   const expressPct = `+${Math.round((CFG.pricing.expressMultiplier - 1) * 100)}%`;
@@ -842,16 +1194,18 @@
     if (!state.parts.length) {
       el.sumLines.innerHTML = `<li class="summary__empty">Upload a model to see live pricing. Orders start at ${UI.money(CFG.pricing.minimumOrder)}.</li>`;
       [el.sumPrint, el.sumFinish, el.sumDiscount, el.sumSetup].forEach((d) => { d.textContent = '–'; });
-      el.sumExpressRow.hidden = el.sumMinRow.hidden = true;
+      el.sumExpressRow.hidden = el.sumMinRow.hidden = el.sumMultiRow.hidden = true;
       el.total.textContent = '–'; el.total._v = 0;
       el.lead.textContent = 'Lead time: –';
       el.note.textContent = '';
       return;
     }
     el.sumLines.innerHTML = state.parts.map((p) =>
-      `<li data-id="${p.id}"><span><b>${esc(p.name)}</b> × ${p.s.qty} · ${filament(p.calc)} ${p.calc.color.name}${p.calc.discountPct ? ` · −${Math.round(p.calc.discountPct * 100)}%` : ''}</span><em>${UI.money(p.calc.total)}</em></li>`).join('');
+      `<li data-id="${p.id}"><span><b>${esc(p.name)}</b> × ${p.s.qty} · ${p.calc.multi ? `${p.calc.m.name}, ${p.calc.multi.count} colours` : `${filament(p.calc)} ${p.calc.color.name}`}${p.calc.discountPct ? ` · −${Math.round(p.calc.discountPct * 100)}%` : ''}</span><em>${p.calc.manual ? 'To be quoted' : UI.money(p.calc.total)}</em></li>`).join('');
     const o = orderTotals();
     el.sumPrint.textContent = UI.money(o.material + o.machine);
+    el.sumMultiRow.hidden = !o.fee;
+    el.sumMulti.textContent = UI.money(o.fee);
     el.sumFinish.textContent = o.finish ? UI.money(o.finish) : 'Included';
     el.sumDiscount.textContent = o.discount ? '−' + UI.money(o.discount) : '–';
     el.sumSetup.textContent = UI.money(o.setup);
@@ -859,9 +1213,12 @@
     el.sumMin.textContent = UI.money(o.topUp);
     el.sumExpressRow.hidden = !state.express;
     el.sumExpressVal.textContent = UI.money(o.express);
-    tweenNumber(el.total, o.total, (v) => UI.money(v));
+    if (o.priced) tweenNumber(el.total, o.total, (v) => UI.money(v));
+    else { if (el.total._tw) el.total._tw.kill(); el.total.textContent = 'Manual quote'; el.total._v = 0; }
+    el.total.classList.toggle('is-text', !o.priced);
     el.lead.textContent = o.lead;
     const notes = [];
+    if (o.manual) notes.push(o.priced ? `${o.manual} part${o.manual > 1 ? 's are' : ' is'} not in this total. Send us the file and we will quote ${o.manual > 1 ? 'them' : 'it'} by hand.` : 'Send us your file and we will reply with a price.');
     if (o.minApplied) notes.push(`Our minimum order is ${UI.money(CFG.pricing.minimumOrder)}. Adding more parts may not cost extra.`);
     if (state.parts.some((p) => p.fits === 'no')) notes.push('Includes oversize parts. Final price confirmed after review.');
     el.note.textContent = notes.join(' ');
@@ -882,15 +1239,21 @@
   function setSetting(k, v) {
     const p = active();
     if (!p) return;
+    const before = matById(p.s.material), oldScale = scaleOf(p);
     p.s[k] = v;
     if (k === 'material') {
       const m = matById(v);
-      if (!m.colors.some((c) => c.name === p.s.color)) p.s.color = m.colors[0].name;
+      remapMaterial(p, before, p.s.color);
       state.defaultMaterial = v;
     }
     p.calc = calcPart(p);
     p.check = checksFor(p, p.calc);
     if (k === 'material' || k === 'color') applyAppearance(p);
+    if ((k === 'scale' || k === 'unit') && p.s.bands) { // keep colour changes at the same relative height
+      const f = scaleOf(p) / oldScale;
+      p.s.bands.forEach((b) => { b.h *= f; });
+      if (p.s.multi === 'height') applyAppearance(p);
+    }
     if (k === 'scale' || k === 'unit') applyScale(p, true, true);
     renderAll();
   }
@@ -936,10 +1299,14 @@
       // UI axes use printer convention (Z = up); three.js is Y-up.
       const axis = { rx: 'x', ry: 'z', rz: 'y' }[act];
       const g = p.geo;
-      if (axis === 'x') g.rotateX(Math.PI / 2); else if (axis === 'y') g.rotateY(Math.PI / 2); else g.rotateZ(Math.PI / 2);
-      centerOnPlate(g);
-      g.computeVertexNormals();
+      const oldTop = p.orient.size.y;
+      [g, p.colours && p.colours.geo].filter(Boolean).forEach((x) => {
+        if (axis === 'x') x.rotateX(Math.PI / 2); else if (axis === 'y') x.rotateY(Math.PI / 2); else x.rotateZ(Math.PI / 2);
+        centerOnPlate(x);
+        x.computeVertexNormals();
+      });
       p.orient = analyseOrient(g);
+      if (p.s.bands) p.s.bands.forEach((b) => { b.h *= p.orient.size.y / oldTop; });
       p.colorsFor = null;
       p.calc = calcPart(p);
       p.check = checksFor(p, p.calc);
@@ -997,11 +1364,29 @@
     if (active()) setSetting('material', m.id);
     UI.toast(`${m.name} selected${active() ? '' : '. Upload a model to see the price'}`);
   });
-  const resyncPills = () => { const p = active(); if (p) { syncSegmented(el.quality, p.s.quality); syncSegmented(el.finish, p.s.finish); } };
+  const resyncPills = () => { const p = active(); if (p) { syncSegmented(el.mode, p.s.multi ? 'multi' : 'single'); syncSegmented(el.quality, p.s.quality); syncSegmented(el.finish, p.s.finish); } };
   window.addEventListener('resize', resyncPills);
   if (document.fonts) document.fonts.ready.then(resyncPills);
 
   /* ---------- Sending the quote ---------- */
+  function colourLines(p, c) {
+    const name = (n) => (n === OTHER ? 'ANOTHER COLOUR (not in stock)' : colourText(c.m, n));
+    const s = p.s, out = [];
+    if (s.multi === 'file') s.fileMap.forEach((n, i) => out.push(`   - File colour ${p.colours.hexes[i]}: ${name(n)}`));
+    else if (s.multi === 'parts') c.multi.names.forEach((n) => out.push(`   - ${name(n)}: part ${s.partMap.map((x, i) => (x === n ? i + 1 : 0)).filter(Boolean).join(', ')}`));
+    else [{ h: 0, color: s.color }, ...sortedBands(p)].forEach((b) => out.push(`   - From ${b.h.toFixed(1)} mm: ${name(b.color)}`));
+    out.push(`   - About ${fmtInt(countSwaps(p, c.q.layer))} filament swaps`);
+    return out;
+  }
+  // The customer must approve colours that were only the closest match
+  function coloursConfirmed() {
+    const p = state.parts.find((x) => x.s.multi === 'file' && !x.s.confirmed);
+    if (!p) return true;
+    if (p.id !== state.activeId) selectPart(p.id, true);
+    UI.toast('Please check the colours first, then tap "Looks right".', true);
+    el.mode.scrollIntoView({ block: 'center', behavior: UI.reduced ? 'auto' : 'smooth' });
+    return false;
+  }
   function quoteText() {
     const o = orderTotals();
     const lines = state.parts.map((p, i) => {
@@ -1009,9 +1394,10 @@
       const fin = finishById(p.s.finish);
       return [
         `${i + 1}) ${p.name} × ${p.s.qty}`,
-        `   ${filament(c)}, ${c.color.name} · ${c.q.layer.toFixed(2)} mm layers (${c.q.name}) · ${p.s.infill}% infill · ${fin.name}`,
+        `   ${c.multi ? `${c.m.name}, MULTICOLOUR (${c.multi.count} colours)` : `${filament(c)}, ${c.color.name}`} · ${c.q.layer.toFixed(2)} mm layers (${c.q.name}) · ${p.s.infill}% infill · ${fin.name}`,
         `   ${fmt1(c.size.x)} × ${fmt1(c.size.z)} × ${fmt1(c.size.y)} mm${p.s.scale !== 100 ? ` (scaled ${p.s.scale}%)` : ''} · ~${fmt1(c.grams)} g · ~${fmtTime(c.hours)} each`,
-        `   Line total: ${UI.money(c.total)}`,
+        ...(c.multi ? colourLines(p, c) : []),
+        c.manual ? '   Line total: please quote (needs a colour not listed)' : `   Line total: ${UI.money(c.total)}${c.fee ? ` (includes ${UI.money(c.fee)} multicolour)` : ''}`,
       ].join('\n');
     });
     return [
@@ -1020,11 +1406,11 @@
       '',
       ...lines,
       '',
-      `Setup & review: ${UI.money(o.setup)}`,
+      o.priced ? `Setup & review: ${UI.money(o.setup)}` : null,
       o.topUp ? `Minimum order top-up: ${UI.money(o.topUp)}` : null,
       o.discount ? `Bulk discount (already in line totals): −${UI.money(o.discount)}` : null,
       state.express ? `Express production: +${UI.money(o.express)}` : null,
-      `ESTIMATED TOTAL: ${UI.money(o.total)}`,
+      o.priced ? `ESTIMATED TOTAL: ${UI.money(o.total)}${o.manual ? ` + ${o.manual} part${o.manual > 1 ? 's' : ''} to be quoted` : ''}` : 'TOTAL: please quote',
       o.lead,
       'Delivery and taxes to be confirmed.',
       '',
@@ -1032,13 +1418,17 @@
     ].filter((x) => x !== null).join('\n');
   }
   el.btnWa.addEventListener('click', () => {
+    if (!coloursConfirmed()) return;
     window.open(`https://wa.me/${CFG.contact.whatsapp}?text=${encodeURIComponent(quoteText())}`, '_blank', 'noopener');
   });
   el.btnMail.addEventListener('click', () => {
-    const subject = `Print quote ${REF} (${UI.money(orderTotals().total)})`;
+    if (!coloursConfirmed()) return;
+    const o = orderTotals();
+    const subject = `Print quote ${REF} (${o.priced ? UI.money(o.total) : 'please quote'})`;
     UI.sendEmail(subject, quoteText());
   });
   el.btnCopy.addEventListener('click', async () => {
+    if (!coloursConfirmed()) return;
     const text = quoteText();
     try { await navigator.clipboard.writeText(text); }
     catch (_) {

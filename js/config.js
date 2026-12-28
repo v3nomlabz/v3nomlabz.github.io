@@ -29,7 +29,8 @@ window.V3NOM = {
   /* ---- Pricing model ----------------------------------------------------
      unit price = material (grams × price/g) + machine time (hours × rate)
      line       = unit × qty × finish multiplier × (1 − bulk discount)
-     order      = max(Σ lines + setup fee, minimum order) × express multiplier
+     multicolour adds a fixed fee per print (see multicolor below)
+     order      = (max(Σ lines + setup fee, minimum order) + multicolour) × express multiplier
   ------------------------------------------------------------------------ */
   pricing: {
     setupFee: 49,
@@ -43,6 +44,19 @@ window.V3NOM = {
       { min: 25, off: 0.15 },
       { min: 50, off: 0.20 },
     ],
+    // Extra charge per multicolour print, by number of colours. A material's `multicolor`
+    // value multiplies it (2 = double, 0 = not offered). Above the last tier, or when a
+    // colour is not in stock, the customer is asked to send the file for a manual quote.
+    multicolor: {
+      tiers: [
+        { max: 2, fee: 50 },
+        { max: 4, fee: 75 },
+        { max: 8, fee: 100 },
+        { max: 12, fee: 150 },
+        { max: 16, fee: 200 },
+      ],
+      timeFactor: 1.5,                      // multicolour prints take 50% longer
+    },
   },
 
   /* ---- Thinnest wall we can print reliably (mm) --------------------------- */
@@ -70,11 +84,12 @@ window.V3NOM = {
      colors: name shown to customers, hex for the swatch and 3D preview
        grade: use when one colour is a different filament (e.g. high-speed)
        look:  'sparkle' or 'clear' for a special swatch
+     multicolor: extra-charge multiplier (1 = normal, 2 = double, 0 = no multicolour)
      Add or delete a colour line here and the whole site updates.
   ------------------------------------------------------------------------ */
   materials: [
     {
-      id: 'pla-plus', name: 'PLA+', density: 1.24, pricePerGram: 3,
+      id: 'pla-plus', name: 'PLA+', density: 1.24, pricePerGram: 3, multicolor: 1,
       tagline: 'The all-rounder',
       desc: 'Crisp detail and tougher than regular PLA. Perfect for prototypes, décor, figurines and display pieces. Black is our high-speed PLA+ HS.',
       props: { strength: 3, flex: 1, heat: 1, detail: 5 },
@@ -87,14 +102,14 @@ window.V3NOM = {
       ],
     },
     {
-      id: 'pla', name: 'PLA', density: 1.24, pricePerGram: 3,
+      id: 'pla', name: 'PLA', density: 1.24, pricePerGram: 3, multicolor: 1,
       tagline: 'Lets the light through',
       desc: 'Transparent PLA for lampshades, light diffusers and display pieces. Printed parts look frosted and translucent rather than glass-clear.',
       props: { strength: 3, flex: 1, heat: 1, detail: 4 },
       colors: [{ name: 'Transparent', hex: '#dfe9ec', look: 'clear' }],
     },
     {
-      id: 'petg', name: 'PETG', density: 1.27, pricePerGram: 4,
+      id: 'petg', name: 'PETG', density: 1.27, pricePerGram: 4, multicolor: 1,
       tagline: 'Tough & chemical-resistant',
       desc: 'More impact-resistant than PLA with good chemical resistance. Great for functional parts.',
       props: { strength: 4, flex: 2, heat: 3, detail: 3 },
@@ -105,7 +120,7 @@ window.V3NOM = {
       ],
     },
     {
-      id: 'abs-plus', name: 'ABS+', density: 1.06, pricePerGram: 4,
+      id: 'abs-plus', name: 'ABS+', density: 1.06, pricePerGram: 4, multicolor: 2,
       tagline: 'Heat-resistant workhorse',
       desc: 'Durable, machinable and heat-resistant. Ideal for enclosures, automotive and mechanical parts. Black is our high-speed ABS+ HS.',
       props: { strength: 4, flex: 2, heat: 4, detail: 3 },
@@ -115,7 +130,7 @@ window.V3NOM = {
       ],
     },
     {
-      id: 'asa', name: 'ASA', density: 1.07, pricePerGram: 5,
+      id: 'asa', name: 'ASA', density: 1.07, pricePerGram: 5, multicolor: 2,
       tagline: 'Built for outdoors',
       desc: 'ABS-like strength with excellent UV and weather resistance. Made for parts that live in the sun.',
       props: { strength: 4, flex: 2, heat: 4, detail: 3 },
@@ -125,7 +140,7 @@ window.V3NOM = {
       ],
     },
     {
-      id: 'tpu', name: 'TPU 95A', density: 1.21, pricePerGram: 7,
+      id: 'tpu', name: 'TPU 95A', density: 1.21, pricePerGram: 7, multicolor: 0,
       tagline: 'Rubber-like flex',
       desc: 'Flexible, abrasion-resistant material. Phone cases, gaskets, grips, wheels and wearable parts.',
       props: { strength: 3, flex: 5, heat: 2, detail: 2 },
