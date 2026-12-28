@@ -287,11 +287,12 @@
   (function materials() {
     const tabs = $('#mat-tabs');
     const propNames = { strength: 'Strength', flex: 'Flexibility', heat: 'Heat resist.', detail: 'Detail' };
-    CFG.materials.forEach((m, i) => {
+    const colourCount = (m) => `${m.colors.length} colour${m.colors.length > 1 ? 's' : ''}`;
+    CFG.materials.forEach((m) => {
       const b = document.createElement('button');
       b.className = 'mat-tab'; b.type = 'button'; b.role = 'tab';
       b.dataset.id = m.id;
-      b.innerHTML = `<i></i>${m.name}<small>${m.tech}</small>`;
+      b.innerHTML = `<i></i>${m.name}<small>${colourCount(m)}</small>`;
       b.addEventListener('click', () => select(m.id, true));
       tabs.appendChild(b);
     });
@@ -304,16 +305,15 @@
       $$('.mat-tab', tabs).forEach((t) => { const on = t.dataset.id === id; t.classList.toggle('is-on', on); t.setAttribute('aria-selected', on); });
       const apply = () => {
         $('#mat-name').textContent = m.name;
-        $('#mat-tech').textContent = m.tech === 'SLA' ? 'RESIN · SLA' : 'FDM';
+        $('#mat-tech').textContent = `${colourCount(m)} available`;
         $('#mat-tagline').textContent = m.tagline;
         $('#mat-desc').textContent = m.desc;
-        $('#mat-price').textContent = window.V3UI.money(m.pricePerGram);
         $('#mat-spool-label').textContent = m.name.toUpperCase();
-        const c = m.colors[0] === '#0d0d0d' && m.colors[1] ? m.colors.find((x) => x !== '#0d0d0d' && x !== '#f2f2f2') || m.colors[1] : m.colors[0];
-        $('#mat-spool').style.setProperty('--c', m.id === 'pla' ? '#a3ff12' : c);
+        const c = m.colors.find((x) => !['#0d0d0d', '#f2f2f2'].includes(x.hex)) || m.colors[0];
+        $('#mat-spool').style.setProperty('--c', c.hex === '#0d0d0d' ? '#2b3230' : c.hex);
         $('#mat-bars').innerHTML = Object.entries(m.props).map(([k, v]) =>
           `<div class="bar"><span>${propNames[k]}</span><div class="bar__track">${[1, 2, 3, 4, 5].map((n) => `<i class="${n <= v ? 'on' : ''}" style="transition-delay:${n * 60}ms"></i>`).join('')}</div><b>${v}/5</b></div>`).join('');
-        $('#mat-colors').innerHTML = m.colors.map((c) => `<span style="background:${c}" title="${c}"></span>`).join('');
+        $('#mat-colors').innerHTML = m.colors.map((c) => `<span class="colour"><i class="${c.look ? 'is-' + c.look : ''}" style="background-color:${c.hex}"></i>${c.grade ? `${c.name} (${c.grade})` : c.name}</span>`).join('');
       };
       if (animate && user) {
         gsap.timeline()

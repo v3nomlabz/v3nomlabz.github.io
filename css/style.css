@@ -661,8 +661,6 @@ input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner
 .matlib__info { display: grid; gap: 16px; align-content: center; }
 .matlib__top { display: flex; justify-content: space-between; align-items: center; }
 .badge { font-size: 11px; padding: 5px 10px; border-radius: 100px; border: 1px solid var(--line); color: var(--venom); background: var(--venom-soft); }
-.matlib__price { font-size: 13px; color: var(--muted); }
-.matlib__price b { color: var(--text); font-size: 18px; }
 .matlib__info h3 { font-size: clamp(28px, 3.4vw, 44px); }
 .matlib__tagline { color: var(--venom); font-weight: 700; margin-top: -8px; }
 .matlib__desc { color: var(--muted); }
@@ -673,7 +671,10 @@ input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner
 .bar__track i.on { background: var(--venom); box-shadow: 0 0 8px var(--venom-glow); }
 .bar b { font-family: var(--f-mono); color: var(--text); font-size: 12px; text-align: right; }
 .matlib__colors { display: flex; gap: 8px; flex-wrap: wrap; }
-.matlib__colors span { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line-strong); }
+.matlib__colors .colour { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 7px; border: 1px solid var(--line-strong); border-radius: 99px; font-size: 13px; }
+.matlib__colors i { width: 20px; height: 20px; border-radius: 50%; border: 1px solid rgba(255,255,255,.28); }
+.is-sparkle { background-image: radial-gradient(circle at 28% 32%, #fff 0 1px, transparent 1.6px), radial-gradient(circle at 66% 24%, #cfe2ff 0 1px, transparent 1.6px), radial-gradient(circle at 52% 58%, #fff 0 1px, transparent 1.6px), radial-gradient(circle at 26% 72%, #cfe2ff 0 1px, transparent 1.6px), radial-gradient(circle at 76% 72%, #fff 0 1px, transparent 1.6px); }
+.is-clear { background-image: linear-gradient(135deg, rgba(5,7,6,.7) 0 30%, rgba(255,255,255,.55) 30% 45%, rgba(5,7,6,.45) 45% 100%); }
 #mat-cta { justify-self: start; margin-top: 4px; }
 
 /* ---------- Showcase ---------- */

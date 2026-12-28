@@ -26,11 +26,11 @@ python3 -m http.server 8080
 | Setup fee, minimum order, machine hourly rates, express surcharge, bulk discounts | `pricing` |
 | Layer-height presets | `qualities` |
 | Finishing options and surcharges | `finishes` |
-| Materials: price per gram, density, colours, description, ratings | `materials` |
+| Materials and colours in stock, density, price per gram (used in the total, never displayed), description, ratings | `materials` |
 
 Everything on the site reads from this file: the quote engine, the materials explorer and the contact links.
 
-Contact details are set to `v3nomlabz@gmail.com`, WhatsApp `+91 90043 00267` and Mumbai. Check the specs in the hero and service cards (0.025 mm, 256 mm, 48 h, ±0.1 mm) match your machines before going live.
+Contact details are set to `v3nomlabz@gmail.com`, WhatsApp `+91 90043 00267` and Mumbai. Check the specs in the hero and service cards (0.12 mm, 256 mm, 48 h, ±0.1 mm) match your machines before going live.
 
 ## Showcase photos
 
@@ -40,8 +40,7 @@ The "From the lab" gallery uses the photos in `assets/work/`. Each one has a ful
 
 For each model the browser computes the real **volume**, **surface area**, **height**, **overhang area** and **watertightness** from the mesh, then:
 
-- **FDM:** material = shell (≈1.6 mm skin) + infill% of the interior + estimated supports. Time = material ÷ flow rate (scaled by layer height) + per-layer overhead.
-- **Resin:** material = solid volume + supports + base. Time = layers × ~7 s. Extra copies share layers, so they cost less machine time.
+- **Weight and time:** material = shell (≈1.6 mm skin) + infill% of the interior + estimated supports. Time = material ÷ flow rate (scaled by layer height) + per-layer overhead.
 - **Price** = grams × price/g + hours × machine rate, × finish surcharge, − bulk discount, + setup fee, raised to the minimum order value, × express (optional).
 
 Tune the numbers in `config.js` until estimates match your slicer and your margins.

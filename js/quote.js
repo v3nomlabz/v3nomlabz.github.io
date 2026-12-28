@@ -26,11 +26,6 @@
     btnWa: $('#btn-wa'), btnMail: $('#btn-mail'), btnCopy: $('#btn-copy'),
   };
 
-  const COLOR_NAMES = {
-    '#0d0d0d': 'Black', '#f2f2f2': 'White', '#a3ff12': 'Venom Green', '#e63946': 'Red', '#1d6fe0': 'Blue',
-    '#ffb703': 'Yellow', '#8d99ae': 'Grey', '#7b2cbf': 'Purple', '#2a9d8f': 'Teal', '#cfd8dc': 'Translucent',
-    '#1a1a1a': 'Carbon Black', '#c9a227': 'Gold', '#5c6b73': 'Slate',
-  };
   const ACCEPT = ['stl', 'obj', '3mf'];
   const MAX_BYTES = 200 * 1024 * 1024;
   const REF = 'V3-' + Date.now().toString(36).toUpperCase().slice(-6);
@@ -45,7 +40,9 @@
   const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 16)));
   const matById = (id) => CFG.materials.find((m) => m.id === id) || CFG.materials[0];
   const finishById = (id) => CFG.finishes.find((f) => f.id === id) || CFG.finishes[0];
-  const colorName = (hex) => COLOR_NAMES[hex.toLowerCase()] || hex.toUpperCase();
+  const colorOf = (part) => { const m = matById(part.s.material); return m.colors.find((c) => c.name === part.s.color) || m.colors[0]; };
+  const filament = (c) => c.color.grade || c.m.name;     // e.g. "PLA+ HS" for a colour stocked in another grade
+  const colorLabel = (c) => (c.grade ? `${c.name} (${c.grade})` : c.name);
 
   // Remember clicks made while the 3D engine is still downloading
   let ready = false;
@@ -116,15 +113,14 @@
   controls.autoRotateSpeed = 1.1;
   controls.maxPolarAngle = Math.PI * 0.94;
 
-  // build plate (rebuilt per technology)
+  // build plate
   const plateGroup = new THREE.Group();
   scene.add(plateGroup);
-  let plateTech = null, volBox = null;
-  function buildPlate(tech) {
-    if (plateTech === tech) return;
-    plateTech = tech;
+  let volBox = null;
+  function buildPlate() {
+    if (volBox) return;
     plateGroup.children.slice().forEach((c) => { plateGroup.remove(c); c.geometry?.dispose(); c.material?.dispose(); });
-    const bv = CFG.buildVolume[tech];
+    const bv = CFG.buildVolume;
     const W = bv.x, D = bv.y, H = bv.z;
     const base = new THREE.Mesh(
       new THREE.BoxGeometry(W + 14, 3, D + 14),
@@ -447,32 +443,22 @@
 
   function calcPart(part) {
     const m = matById(part.s.material);
-    const tech = m.tech;
-    const qs = CFG.qualities[tech];
-    const q = qs.find((x) => x.id === part.s.quality) || qs[0];
+    const q = CFG.qualities.find((x) => x.id === part.s.quality) || CFG.qualities.find((x) => x.id === 'standard');
     const s = scaleOf(part);
     const vol = (part.inv.vol * s ** 3) / 1000;            // cm³
     const area = (part.inv.area * s ** 2) / 100;           // cm²
     const size = part.orient.size.clone().multiplyScalar(s); // mm
     const layers = Math.max(1, Math.ceil(size.y / q.layer));
-    const supportCm3 = ((part.orient.overVol * s ** 3) / 1000) * (tech === 'FDM' ? 0.12 : 0.08);
-
-    let matCm3, hours;
-    if (tech === 'FDM') {
-      const shell = Math.min(vol, area * 0.16);               // ~1.6 mm walls / top / bottom
-      const infill = Math.max(0, vol - shell) * (part.s.infill / 100);
-      matCm3 = shell + infill + supportCm3;
-      const flow = 14 * (q.layer / 0.2);                      // cm³ per hour
-      hours = matCm3 / flow + (layers * 3) / 3600 + 0.05;
-    } else {
-      matCm3 = vol * 1.06 + supportCm3 + 0.3;
-      hours = (layers * 7) / 3600 + 0.2;
-    }
+    const supportCm3 = ((part.orient.overVol * s ** 3) / 1000) * 0.12;
+    const shell = Math.min(vol, area * 0.16);              // ~1.6 mm walls / top / bottom
+    const infill = Math.max(0, vol - shell) * (part.s.infill / 100);
+    const matCm3 = shell + infill + supportCm3;
+    const flow = 14 * (q.layer / 0.2);                     // cm³ per hour
+    const hours = matCm3 / flow + (layers * 3) / 3600 + 0.05;
     const grams = matCm3 * m.density * 1.03;
     const qty = part.s.qty;
-    const qtyMachine = tech === 'SLA' ? 1 + (qty - 1) * 0.35 : qty; // resin parts share layers
     const material = grams * m.pricePerGram * qty;
-    const machine = hours * CFG.pricing.machineRate[tech] * qtyMachine;
+    const machine = hours * CFG.pricing.machineRate * qty;
     const fin = finishById(part.s.finish);
     const finish = (material + machine) * (fin.mult - 1);
     const gross = material + machine + finish;
@@ -480,8 +466,8 @@
     const discount = tier ? gross * tier.off : 0;
     const total = gross - discount;
     return {
-      m, tech, q, s, vol, area, size, layers, grams, hours, material, machine, finish, discount, total,
-      discountPct: tier ? tier.off : 0, machineHours: hours * qtyMachine,
+      m, color: colorOf(part), q, s, vol, area, size, layers, grams, hours, material, machine, finish, discount, total,
+      discountPct: tier ? tier.off : 0, machineHours: hours * qty,
     };
   }
 
@@ -492,13 +478,13 @@
     const warn = (t, d) => list.push({ lvl: 'warn', t, d });
     const bad = (t, d) => list.push({ lvl: 'bad', t, d });
 
-    const bv = CFG.buildVolume[c.tech];
+    const bv = CFG.buildVolume;
     const dims = [c.size.x, c.size.z, c.size.y];
     const direct = c.size.x <= bv.x && c.size.z <= bv.y && c.size.y <= bv.z;
     const sd = dims.slice().sort((a, b) => a - b), sb = [bv.x, bv.y, bv.z].sort((a, b) => a - b);
     const anyFit = sd.every((d, i) => d <= sb[i]);
     part.fits = direct ? 'yes' : anyFit ? 'rotate' : 'no';
-    if (direct) ok('Fits the build volume', `${bv.x} × ${bv.y} × ${bv.z} mm ${c.tech === 'SLA' ? 'resin' : 'FDM'} printer`);
+    if (direct) ok('Fits the build volume', `${bv.x} × ${bv.y} × ${bv.z} mm printer`);
     else if (anyFit) { score -= 8; warn('Fits when re-oriented', 'Use the rotate tools, or we will orient it for you.'); }
     else { score -= 35; bad('Larger than the build volume', 'We can split it into sections and bond them. Price confirmed after review.'); }
 
@@ -519,7 +505,7 @@
     else if (ratio > 0.03) { score -= 4; warn('Supports required', `${pct}% overhang area. Support material is included in the price.`); }
     else ok('Minimal overhangs', 'Prints with little or no support material');
 
-    const limit = CFG.minWall[c.tech];
+    const limit = CFG.minWall;
     if (part.walls) {
       const lim = (limit * 0.98) / c.s;
       const thin = part.walls.filter((w) => w < lim).length / part.walls.length;
@@ -536,7 +522,7 @@
     else if (minDim < limit && !part.walls) { score -= 15; warn('Very thin features', `Thinnest dimension is ${minDim.toFixed(2)} mm and may be fragile.`); }
     else if (maxDim > 1500) { score -= 5; warn('Unusually large model', 'Is your file in mm? If it was exported in inches, check "File units".'); }
 
-    if (c.tech === 'FDM' && part.orient.bedArea * c.s ** 2 < 40) {
+    if (part.orient.bedArea * c.s ** 2 < 40) {
       score -= 6;
       warn('Small contact with the bed', 'A brim or supports will be added for a stable print.');
     }
@@ -556,9 +542,9 @@
 
   function defaultSettings(materialId) {
     const m = matById(materialId || state.defaultMaterial);
-    const qs = CFG.qualities[m.tech];
+    const qs = CFG.qualities;
     return {
-      material: m.id, color: m.colors[0], quality: (qs.find((q) => q.id === 'standard') || qs[0]).id,
+      material: m.id, color: m.colors[0].name, quality: (qs.find((q) => q.id === 'standard') || qs[0]).id,
       infill: 20, finish: CFG.finishes[0].id, scale: 100, unit: 1, qty: 1,
     };
   }
@@ -578,7 +564,7 @@
     await nextFrame();
     const walls = analyseWalls(geo);
     const part = { id: ++uid, name, geo, inv, topo, orient, walls, colorsFor: null, s: defaultSettings(opts.material) };
-    if (opts.qty) part.s.qty = opts.qty;
+    if (opts.color) part.s.color = opts.color;
     state.parts.push(part);
     // gentle unit guess for tiny models (common with files exported in cm / inches)
     const maxDim = Math.max(orient.size.x, orient.size.y, orient.size.z);
@@ -620,7 +606,7 @@
     showLoading('GENERATING SAMPLE…');
     await nextFrame();
     const geo = positionsOnly(shapes[k]());
-    await ingest(`${meta.name}.stl`, geo, { material: meta.material });
+    await ingest(`${meta.name}.stl`, geo, { material: meta.material, color: meta.color });
     hideLoading();
   }
 
@@ -658,10 +644,9 @@
       modelMat.color.set(0xffffff);
     } else {
       modelMat.vertexColors = false;
-      modelMat.color.copy(displayColor(part.s.color));
+      modelMat.color.copy(displayColor(colorOf(part).hex));
     }
-    const m = matById(part.s.material);
-    modelMat.roughness = m.tech === 'SLA' ? 0.28 : 0.45;
+    modelMat.roughness = 0.45;
     modelMat.wireframe = view.wire;
     innerMesh.visible = !view.wire;
     modelMat.needsUpdate = true;
@@ -674,7 +659,7 @@
     bbox.copy(part.geo.boundingBox).applyMatrix4(modelGroup.matrixWorld);
     bboxHelper.visible = true;
     const c = part.calc;
-    buildPlate(c.tech);
+    buildPlate();
     const fitColor = part.fits === 'no' ? 0xff3b6b : part.fits === 'rotate' ? 0xffb020 : 0xa3ff12;
     bboxHelper.material.color.setHex(fitColor);
     if (volBox) { volBox.material.color.setHex(fitColor); volBox.material.opacity = part.fits === 'yes' ? 0.07 : 0.35; }
@@ -738,10 +723,10 @@
     el.parts.innerHTML = state.parts.map((p) => `
       <div class="part ${p.id === state.activeId ? 'is-active' : ''}" data-id="${p.id}" role="button" tabindex="0" aria-label="Select ${esc(p.name)}">
         <span class="part__status ${p.check.lvl}"></span>
-        <span class="part__thumb" style="color:${esc(p.s.color)}"><i style="background:${esc(p.s.color)}"></i></span>
+        <span class="part__thumb" style="color:${p.calc.color.hex}"><i style="background:${p.calc.color.hex}"></i></span>
         <span class="part__info">
           <span class="part__name">${esc(p.name)}</span>
-          <span class="part__meta">${p.calc.m.name} · ×${p.s.qty} · <b>${UI.money(p.calc.total)}</b></span>
+          <span class="part__meta">${filament(p.calc)} · ×${p.s.qty} · <b>${UI.money(p.calc.total)}</b></span>
         </span>
         <button class="part__remove" data-remove="${p.id}" type="button" aria-label="Remove ${esc(p.name)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </div>`).join('');
@@ -752,7 +737,7 @@
   CFG.materials.forEach((m) => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'chip'; b.dataset.id = m.id; b.setAttribute('role', 'radio');
-    b.innerHTML = `${m.name}<small>${m.tech === 'SLA' ? 'RESIN' : 'FDM'}</small>`;
+    b.textContent = m.name;
     b.addEventListener('click', () => setSetting('material', m.id));
     el.material.appendChild(b);
   });
@@ -774,7 +759,9 @@
   buildSegmented(el.finish, CFG.finishes.map((f) => ({ id: f.id, label: f.name, sub: f.mult > 1 ? `+${Math.round((f.mult - 1) * 100)}%` : 'incl.' })),
     (id) => setSetting('finish', id));
 
-  let builtQualityTech = null, builtColorsFor = null;
+  buildSegmented(el.quality, CFG.qualities.map((q) => ({ id: q.id, label: q.layer.toFixed(2), sub: q.name })), (id) => setSetting('quality', id));
+
+  let builtColorsFor = null;
 
   function renderConfig() {
     const p = active();
@@ -787,24 +774,19 @@
     el.partName.textContent = p.name;
     el.partName.title = p.name;
     $$('.chip', el.material).forEach((b) => { const on = b.dataset.id === m.id; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', on); });
-    el.materialHint.textContent = `${m.tagline}. ${UI.money(m.pricePerGram)}/g`;
+    el.materialHint.textContent = `${m.tagline}.`;
 
     if (builtColorsFor !== m.id) {
       builtColorsFor = m.id;
       el.colors.innerHTML = m.colors.map((c) =>
-        `<button type="button" class="swatch" role="radio" data-color="${c}" style="background:${c}" title="${colorName(c)}" aria-label="${colorName(c)}"></button>`).join('');
+        `<button type="button" class="swatch${c.look ? ' is-' + c.look : ''}" role="radio" data-color="${c.name}" style="background-color:${c.hex}" title="${colorLabel(c)}" aria-label="${colorLabel(c)}"></button>`).join('');
     }
     $$('.swatch', el.colors).forEach((b) => { const on = b.dataset.color === p.s.color; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', on); });
-    el.colorName.textContent = colorName(p.s.color);
+    el.colorName.textContent = colorLabel(p.calc.color);
 
-    if (builtQualityTech !== m.tech) {
-      builtQualityTech = m.tech;
-      buildSegmented(el.quality, CFG.qualities[m.tech].map((q) => ({ id: q.id, label: q.name, sub: `${q.layer} mm` })), (id) => setSetting('quality', id));
-    }
     syncSegmented(el.quality, p.s.quality);
     syncSegmented(el.finish, p.s.finish);
 
-    el.infillWrap.hidden = m.tech !== 'FDM';
     el.infill.value = p.s.infill;
     el.infillVal.textContent = p.s.infill + '%';
     el.infill.style.setProperty('--p', ((p.s.infill - 10) / 90) * 100 + '%');
@@ -867,7 +849,7 @@
       return;
     }
     el.sumLines.innerHTML = state.parts.map((p) =>
-      `<li data-id="${p.id}"><span><b>${esc(p.name)}</b> × ${p.s.qty} · ${p.calc.m.name}${p.calc.discountPct ? ` · −${Math.round(p.calc.discountPct * 100)}%` : ''}</span><em>${UI.money(p.calc.total)}</em></li>`).join('');
+      `<li data-id="${p.id}"><span><b>${esc(p.name)}</b> × ${p.s.qty} · ${filament(p.calc)} ${p.calc.color.name}${p.calc.discountPct ? ` · −${Math.round(p.calc.discountPct * 100)}%` : ''}</span><em>${UI.money(p.calc.total)}</em></li>`).join('');
     const o = orderTotals();
     el.sumMaterial.textContent = UI.money(o.material);
     el.sumMachine.textContent = `${UI.money(o.machine)} · ${fmtTime(o.hours)}`;
@@ -901,20 +883,16 @@
   function setSetting(k, v) {
     const p = active();
     if (!p) return;
-    const prevTech = matById(p.s.material).tech;
     p.s[k] = v;
     if (k === 'material') {
       const m = matById(v);
-      if (!m.colors.includes(p.s.color)) p.s.color = m.colors[0];
-      const qs = CFG.qualities[m.tech];
-      if (!qs.some((q) => q.id === p.s.quality)) p.s.quality = (qs.find((q) => q.id === 'standard') || qs[0]).id;
+      if (!m.colors.some((c) => c.name === p.s.color)) p.s.color = m.colors[0].name;
       state.defaultMaterial = v;
     }
     p.calc = calcPart(p);
     p.check = checksFor(p, p.calc);
     if (k === 'material' || k === 'color') applyAppearance(p);
     if (k === 'scale' || k === 'unit') applyScale(p, true, true);
-    else if (k === 'material') applyScale(p, matById(v).tech !== prevTech, true);
     renderAll();
   }
 
@@ -1032,7 +1010,7 @@
       const fin = finishById(p.s.finish);
       return [
         `${i + 1}) ${p.name} × ${p.s.qty}`,
-        `   ${c.m.name} (${colorName(p.s.color)}) · ${c.q.name} ${c.q.layer} mm${c.tech === 'FDM' ? ` · ${p.s.infill}% infill` : ''} · ${fin.name}`,
+        `   ${filament(c)}, ${c.color.name} · ${c.q.layer.toFixed(2)} mm layers (${c.q.name}) · ${p.s.infill}% infill · ${fin.name}`,
         `   ${fmt1(c.size.x)} × ${fmt1(c.size.z)} × ${fmt1(c.size.y)} mm${p.s.scale !== 100 ? ` (scaled ${p.s.scale}%)` : ''} · ~${fmt1(c.grams)} g · ~${fmtTime(c.hours)} each`,
         `   Line total: ${UI.money(c.total)}`,
       ].join('\n');

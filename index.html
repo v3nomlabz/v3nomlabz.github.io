@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>V3nom Labz — Precision 3D Printing & Instant Quotes</title>
-  <meta name="description" content="V3nom Labz is a precision 3D printing studio in Mumbai. Upload your STL, OBJ or 3MF model, check printability and get an instant price for FDM and resin prints.">
+  <meta name="description" content="V3nom Labz is a precision 3D printing studio in Mumbai. Upload your STL, OBJ or 3MF model, check printability and get an instant price for FDM prints in PLA+, PETG, ABS+, ASA and TPU.">
   <meta name="theme-color" content="#060807">
   <meta property="og:title" content="V3nom Labz — Precision 3D Printing">
-  <meta property="og:description" content="Upload your 3D model and get an instant quote. FDM & resin printing, prototypes to production.">
+  <meta property="og:description" content="Upload your 3D model and get an instant quote. FDM printing, prototypes to production.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://v3nomlabz.github.io/">
   <meta property="og:site_name" content="V3nom Labz">
@@ -24,7 +24,7 @@
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
     "name": "V3nom Labz",
-    "description": "3D printing studio in Mumbai offering FDM and resin printing with instant online quotes.",
+    "description": "3D printing studio in Mumbai offering FDM printing with instant online quotes.",
     "url": "https://v3nomlabz.github.io/",
     "image": "https://v3nomlabz.github.io/assets/og-image.jpg",
     "email": "v3nomlabz@gmail.com",
@@ -137,7 +137,7 @@
             <span class="line"><span class="line__inner">Precision.</span></span>
             <span class="line"><span class="line__inner"><em class="glitch" data-text="Layer by Layer.">Layer by Layer.</em></span></span>
           </h1>
-          <p class="hero__sub reveal-hero">V3nom Labz turns your 3D models into flawless FDM and resin prints, from one-off prototypes to production batches. Drop in a file and get a price in seconds.</p>
+          <p class="hero__sub reveal-hero">V3nom Labz turns your 3D models into flawless FDM prints, from one-off prototypes to production batches. Drop in a file and get a price in seconds.</p>
           <div class="hero__ctas reveal-hero">
             <a href="#quote" class="btn btn--primary magnetic"><span>Upload &amp; get price</span>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></a>
@@ -160,8 +160,8 @@
       </div>
 
       <div class="hero__stats container">
-        <div class="stat reveal-hero"><b class="counter" data-to="0.025" data-dec="3">0</b><span>mm finest layer</span></div>
-        <div class="stat reveal-hero"><b class="counter" data-to="8">0</b><span>pro materials</span></div>
+        <div class="stat reveal-hero"><b class="counter" data-to="0.12" data-dec="2">0</b><span>mm finest layer</span></div>
+        <div class="stat reveal-hero"><b class="counter" data-to="14">0</b><span>materials &amp; colours</span></div>
         <div class="stat reveal-hero"><b class="counter" data-to="256">0</b><span>mm build volume</span></div>
         <div class="stat reveal-hero"><b class="counter" data-to="48">0</b><span>hr express option</span></div>
       </div>
@@ -172,8 +172,8 @@
     <!-- ============ MARQUEE ============ -->
     <div class="marquee" id="marquee" aria-hidden="true">
       <div class="marquee__track">
-        <span>PLA</span><i>✦</i><span>PETG</span><i>✦</i><span>ABS</span><i>✦</i><span>ASA</span><i>✦</i><span>TPU</span><i>✦</i><span>NYLON-CF</span><i>✦</i><span>RESIN</span><i>✦</i><span>RAPID PROTOTYPING</span><i>✦</i><span>BATCH PRODUCTION</span><i>✦</i><span>COSPLAY &amp; PROPS</span><i>✦</i>
-        <span>PLA</span><i>✦</i><span>PETG</span><i>✦</i><span>ABS</span><i>✦</i><span>ASA</span><i>✦</i><span>TPU</span><i>✦</i><span>NYLON-CF</span><i>✦</i><span>RESIN</span><i>✦</i><span>RAPID PROTOTYPING</span><i>✦</i><span>BATCH PRODUCTION</span><i>✦</i><span>COSPLAY &amp; PROPS</span><i>✦</i>
+        <span>PLA+</span><i>✦</i><span>TRANSPARENT PLA</span><i>✦</i><span>PETG</span><i>✦</i><span>ABS+</span><i>✦</i><span>ASA</span><i>✦</i><span>TPU 95A</span><i>✦</i><span>RAPID PROTOTYPING</span><i>✦</i><span>BATCH PRODUCTION</span><i>✦</i><span>COSPLAY &amp; PROPS</span><i>✦</i>
+        <span>PLA+</span><i>✦</i><span>TRANSPARENT PLA</span><i>✦</i><span>PETG</span><i>✦</i><span>ABS+</span><i>✦</i><span>ASA</span><i>✦</i><span>TPU 95A</span><i>✦</i><span>RAPID PROTOTYPING</span><i>✦</i><span>BATCH PRODUCTION</span><i>✦</i><span>COSPLAY &amp; PROPS</span><i>✦</i>
       </div>
     </div>
 
@@ -287,8 +287,8 @@
               </div>
 
               <div class="field">
-                <label class="field__label">Quality</label>
-                <div class="segmented" id="c-quality" role="radiogroup" aria-label="Quality"></div>
+                <label class="field__label">Layer height <span class="mono">0.4 mm nozzle</span></label>
+                <div class="segmented" id="c-quality" role="radiogroup" aria-label="Layer height"></div>
               </div>
 
               <div class="field" id="c-infill-wrap">
@@ -388,15 +388,15 @@
             <div class="service__icon"><svg viewBox="0 0 48 48"><path d="M8 38h32M12 38V22l12-8 12 8v16M18 38V28h12v10"/><path d="M24 14V6M20 8h8"/></svg></div>
             <span class="service__num mono">S-01</span>
             <h3>FDM Printing</h3>
-            <p>Strong, cost-effective parts in PLA, PETG, ABS, ASA, TPU and carbon-fibre nylon. Ideal for functional and large parts.</p>
-            <ul class="service__tags mono"><li>±0.1 mm</li><li>256 × 256 × 256 mm</li><li>6 materials</li></ul>
+            <p>Strong, cost-effective parts in PLA+, PETG, ABS+, ASA and TPU. Ideal for functional and large parts.</p>
+            <ul class="service__tags mono"><li>±0.1 mm</li><li>256 × 256 × 256 mm</li><li>0.12 mm layers</li></ul>
           </article>
           <article class="card service tilt reveal">
-            <div class="service__icon"><svg viewBox="0 0 48 48"><path d="M24 6c6 8 12 14 12 21a12 12 0 0 1-24 0c0-7 6-13 12-21z"/><path d="M18 28a6 6 0 0 0 6 6"/></svg></div>
+            <div class="service__icon"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="7"/><path d="M24 6v5M24 37v5M6 24h5M37 24h5M11.3 11.3l3.5 3.5M33.2 33.2l3.5 3.5M36.7 11.3l-3.5 3.5M14.8 33.2l-3.5 3.5"/></svg></div>
             <span class="service__num mono">S-02</span>
-            <h3>Resin (SLA) Printing</h3>
-            <p>Silky-smooth surfaces at 25-micron layers. Miniatures, jewellery masters, dental models and fine detail work.</p>
-            <ul class="service__tags mono"><li>25 µm</li><li>Smooth</li><li>Tough resin</li></ul>
+            <h3>Flexible &amp; Outdoor Parts</h3>
+            <p>Rubber-like TPU for grips, gaskets and wearables, and UV-resistant ASA for parts that live in the sun.</p>
+            <ul class="service__tags mono"><li>TPU 95A</li><li>ASA</li><li>UV-resistant</li></ul>
           </article>
           <article class="card service tilt reveal">
             <div class="service__icon"><svg viewBox="0 0 48 48"><path d="M26 4 10 28h12l-2 16 16-24H24z"/></svg></div>
@@ -482,15 +482,14 @@
               <div class="spool" id="mat-spool">
                 <div class="spool__ring"></div>
                 <div class="spool__core"></div>
-                <div class="spool__label mono" id="mat-spool-label">PLA</div>
+                <div class="spool__label mono" id="mat-spool-label">PLA+</div>
               </div>
             </div>
             <div class="matlib__info">
               <div class="matlib__top">
-                <span class="badge mono" id="mat-tech">FDM</span>
-                <span class="matlib__price mono">from <b id="mat-price">–</b>/g</span>
+                <span class="badge mono" id="mat-tech">–</span>
               </div>
-              <h3 id="mat-name">PLA</h3>
+              <h3 id="mat-name">PLA+</h3>
               <p class="matlib__tagline" id="mat-tagline"></p>
               <p class="matlib__desc" id="mat-desc"></p>
               <div class="bars" id="mat-bars"></div>
@@ -548,32 +547,32 @@
         <div class="showcase" id="showcase-grid">
           <button class="shot reveal" data-shape="gear" type="button">
             <div class="shot__media"><img alt="Rendered 3D printed gear" data-render="gear"></div>
-            <div class="shot__meta"><span class="mono">01 · PETG</span><h3>Functional parts</h3><p>Gears, brackets, mounts and replacements that actually take load.</p></div>
+            <div class="shot__meta"><span class="mono">01 · PETG BLUE SPARKLE</span><h3>Functional parts</h3><p>Gears, brackets, mounts and replacements that actually take load.</p></div>
             <span class="shot__cta mono">Quote this →</span>
           </button>
           <button class="shot reveal" data-shape="vase" type="button">
             <div class="shot__media"><img alt="Rendered twisted vase" data-render="vase"></div>
-            <div class="shot__meta"><span class="mono">02 · PLA</span><h3>Home &amp; décor</h3><p>Parametric vases, lamps and planters with flawless spiral finishes.</p></div>
+            <div class="shot__meta"><span class="mono">02 · PLA+ ORANGE</span><h3>Home &amp; décor</h3><p>Parametric vases, lamps and planters with flawless spiral finishes.</p></div>
             <span class="shot__cta mono">Quote this →</span>
           </button>
           <button class="shot reveal" data-shape="knot" type="button">
             <div class="shot__media"><img alt="Rendered torus knot sculpture" data-render="knot"></div>
-            <div class="shot__meta"><span class="mono">03 · STANDARD RESIN</span><h3>Art &amp; sculpture</h3><p>Impossible geometry that only additive manufacturing can produce.</p></div>
+            <div class="shot__meta"><span class="mono">03 · PLA+ RED</span><h3>Art &amp; sculpture</h3><p>Impossible geometry that only additive manufacturing can produce.</p></div>
             <span class="shot__cta mono">Quote this →</span>
           </button>
           <button class="shot reveal" data-shape="lattice" type="button">
             <div class="shot__media"><img alt="Rendered lattice structure" data-render="lattice"></div>
-            <div class="shot__meta"><span class="mono">04 · NYLON-CF</span><h3>Lightweight lattices</h3><p>Strong, ultra-light structures for drones, robotics and R&amp;D.</p></div>
+            <div class="shot__meta"><span class="mono">04 · ABS+ BLACK</span><h3>Lightweight lattices</h3><p>Light, stiff structures for drones, robotics and R&amp;D.</p></div>
             <span class="shot__cta mono">Quote this →</span>
           </button>
           <button class="shot reveal" data-shape="pawn" type="button">
             <div class="shot__media"><img alt="Rendered chess piece miniature" data-render="pawn"></div>
-            <div class="shot__meta"><span class="mono">05 · TOUGH RESIN</span><h3>Miniatures &amp; games</h3><p>Tabletop pieces and collectibles with razor-sharp detail.</p></div>
+            <div class="shot__meta"><span class="mono">05 · PLA+ YELLOW</span><h3>Miniatures &amp; games</h3><p>Tabletop pieces and collectibles printed in fine 0.12 mm layers.</p></div>
             <span class="shot__cta mono">Quote this →</span>
           </button>
           <button class="shot reveal" data-shape="bracket" type="button">
             <div class="shot__media"><img alt="Rendered mechanical bracket" data-render="bracket"></div>
-            <div class="shot__meta"><span class="mono">06 · ASA</span><h3>Prototypes &amp; enclosures</h3><p>Fit-test housings and mechanical prototypes before tooling.</p></div>
+            <div class="shot__meta"><span class="mono">06 · ASA GREY</span><h3>Prototypes &amp; enclosures</h3><p>Fit-test housings and mechanical prototypes before tooling.</p></div>
             <span class="shot__cta mono">Quote this →</span>
           </button>
         </div>
@@ -659,7 +658,7 @@
           </details>
           <details class="faq__item reveal">
             <summary>Which material should I choose?<i></i></summary>
-            <div class="faq__body"><p>PLA for looks and prototypes, PETG or ABS for functional parts, ASA for outdoor use, TPU for flexible parts, Nylon-CF for maximum stiffness, and resin for fine detail. Unsure? Mention your use-case and we will recommend the best fit.</p></div>
+            <div class="faq__body"><p>PLA+ for looks and prototypes, transparent PLA for lamps and light diffusers, PETG or ABS+ for functional parts, ASA for outdoor use, and TPU for flexible parts. Unsure? Mention your use-case and we will recommend the best fit.</p></div>
           </details>
         </div>
       </div>
@@ -697,7 +696,6 @@
             <div class="float">
               <select id="f-service" name="service" required>
                 <option value="FDM printing">FDM printing</option>
-                <option value="Resin printing">Resin printing</option>
                 <option value="Rapid prototyping">Rapid prototyping</option>
                 <option value="3D design / CAD">3D design / CAD</option>
                 <option value="Cosplay & props">Cosplay &amp; props</option>

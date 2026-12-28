@@ -177,12 +177,12 @@ window.V3Shapes = function (THREE, mergeGeometries) {
   return {
     gear, vase, knot, lattice, pawn, bracket,
     meta: {
-      gear: { name: 'Spur gear', material: 'petg' },
-      vase: { name: 'Twisted vase', material: 'pla' },
-      knot: { name: 'Torus knot sculpture', material: 'resin' },
-      lattice: { name: 'Lattice sphere', material: 'pacf' },
-      pawn: { name: 'Chess pawn', material: 'tough' },
-      bracket: { name: 'L-bracket', material: 'asa' },
+      gear: { name: 'Spur gear', material: 'petg', color: 'Blue Sparkle' },
+      vase: { name: 'Twisted vase', material: 'pla-plus', color: 'Orange' },
+      knot: { name: 'Torus knot sculpture', material: 'pla-plus', color: 'Red' },
+      lattice: { name: 'Lattice sphere', material: 'abs-plus', color: 'Black' },
+      pawn: { name: 'Chess pawn', material: 'pla-plus', color: 'Yellow' },
+      bracket: { name: 'L-bracket', material: 'asa', color: 'Grey' },
     },
   };
 };

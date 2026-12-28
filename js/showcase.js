@@ -15,12 +15,12 @@
   });
 
   const LOOKS = {
-    gear: { color: '#7fd10f', metalness: 0.15, roughness: 0.45, layers: true, rot: [0.95, 0.4, 0] },
-    vase: { color: '#e9eeec', metalness: 0.55, roughness: 0.22, layers: true, rot: [0.18, 0.5, 0] },
-    knot: { color: '#9aa6b0', metalness: 0.2, roughness: 0.18, layers: false, rot: [0.3, 0.6, 0] },
+    gear: { color: '#1f4fae', metalness: 0.15, roughness: 0.45, layers: true, rot: [0.95, 0.4, 0] },
+    vase: { color: '#ff7a00', metalness: 0.1, roughness: 0.42, layers: true, rot: [0.18, 0.5, 0] },
+    knot: { color: '#d62828', metalness: 0.1, roughness: 0.4, layers: true, rot: [0.3, 0.6, 0] },
     lattice: { color: '#30373a', metalness: 0.5, roughness: 0.5, layers: true, rot: [0.3, 0.3, 0] },
-    pawn: { color: '#c9a227', metalness: 0.75, roughness: 0.25, layers: false, rot: [0.12, 0, 0] },
-    bracket: { color: '#8d99ae', metalness: 0.15, roughness: 0.5, layers: true, rot: [0.45, -0.7, 0] },
+    pawn: { color: '#ffc400', metalness: 0.1, roughness: 0.42, layers: true, rot: [0.12, 0, 0] },
+    bracket: { color: '#8d9499', metalness: 0.15, roughness: 0.5, layers: true, rot: [0.45, -0.7, 0] },
   };
 
   let started = false;

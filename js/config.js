@@ -24,10 +24,7 @@ window.V3NOM = {
   currency: { code: 'INR', symbol: '₹', locale: 'en-IN' },
 
   /* ---- Printer limits (mm) --------------------------------------------- */
-  buildVolume: {
-    FDM: { x: 256, y: 256, z: 256 },
-    SLA: { x: 218, y: 123, z: 250 },
-  },
+  buildVolume: { x: 256, y: 256, z: 256 },
 
   /* ---- Pricing model ----------------------------------------------------
      unit price = material (grams × price/g) + machine time (hours × rate)
@@ -37,7 +34,7 @@ window.V3NOM = {
   pricing: {
     setupFee: 49,
     minimumOrder: 199,
-    machineRate: { FDM: 45, SLA: 70 },      // per printer-hour
+    machineRate: 45,                        // per printer-hour
     expressMultiplier: 1.5,
     hoursPerDay: { standard: 20, express: 22 }, // printer-hours per day, used for lead times
     bulkDiscounts: [                        // per line, by quantity
@@ -49,20 +46,17 @@ window.V3NOM = {
   },
 
   /* ---- Thinnest wall we can print reliably (mm) --------------------------- */
-  minWall: { FDM: 0.8, SLA: 0.5 },
+  minWall: 0.8,
 
   /* ---- Quality presets -------------------------------------------------- */
-  qualities: {
-    FDM: [
-      { id: 'draft', name: 'Draft', layer: 0.28 },
-      { id: 'standard', name: 'Standard', layer: 0.20 },
-      { id: 'fine', name: 'Fine', layer: 0.12 },
-    ],
-    SLA: [
-      { id: 'standard', name: 'Standard', layer: 0.05 },
-      { id: 'ultra', name: 'Ultra', layer: 0.025 },
-    ],
-  },
+  // 0.4 mm nozzle
+  qualities: [
+    { id: 'fine', name: 'Fine', layer: 0.12 },
+    { id: 'detail', name: 'Detail', layer: 0.16 },
+    { id: 'standard', name: 'Standard', layer: 0.20 },
+    { id: 'fast', name: 'Fast', layer: 0.24 },
+    { id: 'draft', name: 'Draft', layer: 0.28 },
+  ],
 
   /* ---- Finishing -------------------------------------------------------- */
   finishes: [
@@ -71,65 +65,71 @@ window.V3NOM = {
     { id: 'primed', name: 'Primed', desc: 'Sanded + primer, paint-ready', mult: 1.4 },
   ],
 
-  /* ---- Materials ---------------------------------------------------------
-     density g/cm³ · pricePerGram in your currency · props are 1–5 ratings
+  /* ---- Materials in stock --------------------------------------------------
+     density g/cm³ · pricePerGram feeds the quote total, never shown on the page · props are 1–5 ratings
+     colors: name shown to customers, hex for the swatch and 3D preview
+       grade: use when one colour is a different filament (e.g. high-speed)
+       look:  'sparkle' or 'clear' for a special swatch
+     Add or delete a colour line here and the whole site updates.
   ------------------------------------------------------------------------ */
   materials: [
     {
-      id: 'pla', name: 'PLA', tech: 'FDM', density: 1.24, pricePerGram: 3,
+      id: 'pla-plus', name: 'PLA+', density: 1.24, pricePerGram: 3,
       tagline: 'The all-rounder',
-      desc: 'Crisp detail, rigid and affordable. Perfect for prototypes, décor, figurines and display pieces.',
+      desc: 'Crisp detail and tougher than regular PLA. Perfect for prototypes, décor, figurines and display pieces. Black is our high-speed PLA+ HS.',
+      props: { strength: 3, flex: 1, heat: 1, detail: 5 },
+      colors: [
+        { name: 'Black', hex: '#0d0d0d', grade: 'PLA+ HS' },
+        { name: 'Yellow', hex: '#ffc400' },
+        { name: 'Red', hex: '#d62828' },
+        { name: 'Orange', hex: '#ff7a00' },
+        { name: 'Blue', hex: '#1d5fe0' },
+      ],
+    },
+    {
+      id: 'pla', name: 'PLA', density: 1.24, pricePerGram: 3,
+      tagline: 'Lets the light through',
+      desc: 'Transparent PLA for lampshades, light diffusers and display pieces. Printed parts look frosted and translucent rather than glass-clear.',
       props: { strength: 3, flex: 1, heat: 1, detail: 4 },
-      colors: ['#0d0d0d', '#f2f2f2', '#a3ff12', '#e63946', '#1d6fe0', '#ffb703', '#8d99ae', '#7b2cbf'],
+      colors: [{ name: 'Transparent', hex: '#dfe9ec', look: 'clear' }],
     },
     {
-      id: 'petg', name: 'PETG', tech: 'FDM', density: 1.27, pricePerGram: 4,
+      id: 'petg', name: 'PETG', density: 1.27, pricePerGram: 4,
       tagline: 'Tough & chemical-resistant',
-      desc: 'Stronger and more impact-resistant than PLA with good chemical resistance. Great for functional parts.',
+      desc: 'More impact-resistant than PLA with good chemical resistance. Great for functional parts.',
       props: { strength: 4, flex: 2, heat: 3, detail: 3 },
-      colors: ['#0d0d0d', '#f2f2f2', '#1d6fe0', '#e63946', '#2a9d8f', '#cfd8dc'],
+      colors: [
+        { name: 'White', hex: '#f2f2f2' },
+        { name: 'Blue Sparkle', hex: '#1f4fae', look: 'sparkle' },
+        { name: 'Black', hex: '#0d0d0d' },
+      ],
     },
     {
-      id: 'abs', name: 'ABS', tech: 'FDM', density: 1.04, pricePerGram: 4,
+      id: 'abs-plus', name: 'ABS+', density: 1.06, pricePerGram: 4,
       tagline: 'Heat-resistant workhorse',
-      desc: 'Durable, machinable and vapour-smoothable. Ideal for enclosures, automotive and mechanical parts.',
+      desc: 'Durable, machinable and heat-resistant. Ideal for enclosures, automotive and mechanical parts. Black is our high-speed ABS+ HS.',
       props: { strength: 4, flex: 2, heat: 4, detail: 3 },
-      colors: ['#0d0d0d', '#f2f2f2', '#8d99ae', '#e63946'],
+      colors: [
+        { name: 'Black', hex: '#0d0d0d', grade: 'ABS+ HS' },
+        { name: 'Red', hex: '#d62828' },
+      ],
     },
     {
-      id: 'asa', name: 'ASA', tech: 'FDM', density: 1.07, pricePerGram: 5,
+      id: 'asa', name: 'ASA', density: 1.07, pricePerGram: 5,
       tagline: 'Built for outdoors',
       desc: 'ABS-like strength with excellent UV and weather resistance. Made for parts that live in the sun.',
       props: { strength: 4, flex: 2, heat: 4, detail: 3 },
-      colors: ['#0d0d0d', '#f2f2f2', '#8d99ae'],
+      colors: [
+        { name: 'Grey', hex: '#8d9499' },
+        { name: 'White', hex: '#f2f2f2' },
+      ],
     },
     {
-      id: 'tpu', name: 'TPU 95A', tech: 'FDM', density: 1.21, pricePerGram: 7,
+      id: 'tpu', name: 'TPU 95A', density: 1.21, pricePerGram: 7,
       tagline: 'Rubber-like flex',
-      desc: 'Flexible, abrasion-resistant elastomer. Phone cases, gaskets, grips, wheels and wearable parts.',
+      desc: 'Flexible, abrasion-resistant material. Phone cases, gaskets, grips, wheels and wearable parts.',
       props: { strength: 3, flex: 5, heat: 2, detail: 2 },
-      colors: ['#0d0d0d', '#f2f2f2', '#e63946', '#a3ff12'],
-    },
-    {
-      id: 'pacf', name: 'Nylon-CF', tech: 'FDM', density: 1.20, pricePerGram: 12,
-      tagline: 'Engineering-grade',
-      desc: 'Carbon-fibre reinforced nylon. Extremely stiff, light and strong — jigs, fixtures, drones and brackets.',
-      props: { strength: 5, flex: 2, heat: 5, detail: 3 },
-      colors: ['#1a1a1a'],
-    },
-    {
-      id: 'resin', name: 'Standard Resin', tech: 'SLA', density: 1.12, pricePerGram: 8,
-      tagline: 'Ultra-fine detail',
-      desc: 'Smooth, near-invisible layers. Miniatures, jewellery masters, dental and high-detail display models.',
-      props: { strength: 2, flex: 1, heat: 2, detail: 5 },
-      colors: ['#8d99ae', '#f2f2f2', '#0d0d0d', '#c9a227'],
-    },
-    {
-      id: 'tough', name: 'Tough Resin', tech: 'SLA', density: 1.15, pricePerGram: 11,
-      tagline: 'Detail meets durability',
-      desc: 'ABS-like resin that resists snapping. Functional snap-fits and detailed parts that get handled.',
-      props: { strength: 4, flex: 3, heat: 3, detail: 5 },
-      colors: ['#5c6b73', '#0d0d0d'],
+      colors: [{ name: 'Black', hex: '#0d0d0d' }],
     },
   ],
 };
