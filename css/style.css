@@ -245,6 +245,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .hero__title .line__inner { display: inline-block; }
 .hero__title .glitch { padding-bottom: .22em; margin-bottom: -.22em; }
 .hero__title em { font-style: normal; }
+@media (max-width: 420px) { .hero__title { font-size: min(2.5rem, 10vw); } }
 .hero__sub { max-width: 540px; font-size: clamp(16px, 1.4vw, 18.5px); color: var(--muted); }
 .hero__ctas { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 34px; }
 .hero__chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 30px; }
