@@ -1,6 +1,6 @@
 /* ==========================================================================
    V3NOM LABZ — Instant Quote Lab
-   Parses STL / OBJ / 3MF locally, analyses printability and prices the job.
+   Reads STL / OBJ / STEP / IGES / 3MF locally, analyses printability and prices the job.
    ========================================================================== */
 (async function () {
   'use strict';
@@ -12,7 +12,7 @@
 
   const el = {
     viewer: $('#q-viewer'), canvasWrap: $('#q-canvas'), drop: $('#q-drop'), file: $('#q-file'), sample: $('#q-sample'),
-    loading: $('#q-loading'), loadingText: $('#q-loading-text'), dims: $('#q-dims'), toolbar: $('#q-toolbar'),
+    loading: $('#q-loading'), cancel: $('#q-cancel'), qtyHint: $('#c-qty-hint'), sumOrderRow: $('#sum-order-row'), sumOrder: $('#sum-order'), sumOrderLabel: $('#sum-order-label'), loadingText: $('#q-loading-text'), dims: $('#q-dims'), toolbar: $('#q-toolbar'),
     layerWrap: $('#q-layer-wrap'), layer: $('#q-layer'), layerVal: $('#q-layer-val'), legend: $('#q-legend'),
     partsWrap: $('#q-parts-wrap'), parts: $('#q-parts'), analysis: $('#q-analysis'),
     score: $('#q-score'), scoreRing: $('#q-score-ring'), checks: $('#q-checks'),
@@ -26,7 +26,7 @@
     btnWa: $('#btn-wa'), btnMail: $('#btn-mail'), btnCopy: $('#btn-copy'),
   };
 
-  const ACCEPT = ['stl', 'obj', '3mf'];
+  const ACCEPT = ['stl', 'obj', '3mf', 'step', 'stp', 'iges', 'igs'];
   const MAX_BYTES = 200 * 1024 * 1024;
   const REF = 'V3-' + Date.now().toString(36).toUpperCase().slice(-6);
   el.ref.textContent = 'REF ' + REF;
@@ -56,17 +56,14 @@
   document.addEventListener('v3:sample', whenReady((e) => addSample(e.detail)));
 
   /* ---------- Load 3D engine ---------- */
-  let THREE, OrbitControls, STLLoader, OBJLoader, parse3MF, mergeGeometries, RoomEnvironment, unzipSync;
+  let THREE, OrbitControls, mergeGeometries, RoomEnvironment, analyseOrient;
   try {
-    [THREE, { OrbitControls }, { STLLoader }, { OBJLoader }, { parse3MF }, { mergeGeometries }, { RoomEnvironment }, { unzipSync }] = await Promise.all([
+    [THREE, { OrbitControls }, { mergeGeometries }, { RoomEnvironment }, { analyseOrient }] = await Promise.all([
       import('three'),
       import('three/addons/controls/OrbitControls.js'),
-      import('three/addons/loaders/STLLoader.js'),
-      import('three/addons/loaders/OBJLoader.js'),
-      import('./threemf.js'),
       import('three/addons/utils/BufferGeometryUtils.js'),
       import('three/addons/environments/RoomEnvironment.js'),
-      import('three/addons/libs/fflate.module.js'),
+      import('./geometry.js'),
     ]);
   } catch (err) {
     console.error('[V3nom] Quote engine failed to load', err);
@@ -230,53 +227,29 @@
     out.setAttribute('position', new THREE.BufferAttribute(arr, 3));
     return out;
   }
-  function collectMeshes(root) {
-    root.updateMatrixWorld(true);
-    const list = [];
-    root.traverse((o) => {
-      if (o.isMesh && o.geometry && o.geometry.getAttribute('position')) {
-        const g = positionsOnly(o.geometry);
-        g.applyMatrix4(o.matrixWorld);
-        list.push(g);
-      }
-    });
-    return list;
-  }
-
   function geoFrom(positions) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     return g;
   }
 
-  // → { geo, bodies: body number per triangle (or null), colours: colours stored in the file (or null) }
-  async function parseFile(file) {
-    const ext = file.name.split('.').pop().toLowerCase();
-    if (ext === '3mf') {
-      const r = parse3MF(await file.arrayBuffer(), unzipSync);
-      const geo = geoFrom(r.positions).rotateX(-Math.PI / 2);
-      let colours = null;
-      if (r.colours) {
-        const own = r.colours.split ? geoFrom(r.colours.positions).rotateX(-Math.PI / 2) : null; // painted triangles are subdivided
-        colours = { hexes: r.colours.hexes, slots: r.colours.slots, geo: own };
-      }
-      return { geo, bodies: r.bodyCount > 1 ? r.bodies : null, colours };
-    }
-    let list = [];
-    if (ext === 'stl') {
-      const g = new STLLoader().parse(await file.arrayBuffer());
-      g.rotateX(-Math.PI / 2);
-      list = [positionsOnly(g)];
-    } else if (ext === 'obj') {
-      list = collectMeshes(new OBJLoader().parse(await file.text()));
-    }
-    list = list.filter((g) => g.getAttribute('position').count >= 3);
-    if (!list.length) throw new Error('No mesh data found');
-    if (list.length === 1) return { geo: list[0], bodies: null, colours: null };
-    const bodies = new Uint16Array(list.reduce((n, g) => n + g.getAttribute('position').count / 3, 0));
-    let at = 0;
-    list.forEach((g, i) => { const n = g.getAttribute('position').count / 3; bodies.fill(i, at, at + n); at += n; });
-    return { geo: mergeGeometries(list), bodies, colours: null };
+  /* Reading and checking happens in a background worker (js/worker.js), so big files
+     never freeze the page and can be cancelled. */
+  const BASE = new URL('.', document.querySelector('script[src*="js/quote.js"]').src);
+  let worker = null, cancelJob = null;
+  function runJob(job) {
+    return new Promise((resolve, reject) => {
+      const stop = (err) => { cancelJob = null; if (err) { if (worker) worker.terminate(); worker = null; reject(err); } };
+      cancelJob = () => stop(Object.assign(new Error('cancelled'), { cancelled: true }));
+      if (!worker) worker = new Worker(new URL('worker.js', BASE));
+      worker.onmessage = ({ data }) => {
+        if (data.stage) showLoading(data.stage);
+        else if (data.items) { stop(); resolve(Object.assign(data.items, { plates: data.plates || 0, loose: data.loose || 0 })); }
+        else if (data.error) stop(Object.assign(new Error(data.error), { parts: data.parts }));
+      };
+      worker.onerror = (e) => { e.preventDefault(); stop(new Error(e.message || 'The file reader stopped')); };
+      worker.postMessage(job, job.buffer ? [job.buffer] : [job.positions.buffer]);
+    });
   }
 
   function centerOnPlate(geo) {
@@ -287,175 +260,10 @@
     geo.computeBoundingSphere();
   }
 
-  // Volume + surface area (orientation independent). Fixes inside-out meshes.
-  function analyseInvariant(geo) {
-    const p = geo.attributes.position.array;
-    let vol = 0, area = 0;
-    for (let i = 0; i < p.length; i += 9) {
-      const ax = p[i], ay = p[i + 1], az = p[i + 2];
-      const bx = p[i + 3], by = p[i + 4], bz = p[i + 5];
-      const cx = p[i + 6], cy = p[i + 7], cz = p[i + 8];
-      vol += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
-      const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      area += Math.sqrt(nx * nx + ny * ny + nz * nz) / 2;
-    }
-    const flipped = vol < 0;
-    if (flipped) { flipFaces(geo); vol = -vol; }
-    return { vol, area, tris: p.length / 9, flipped };
-  }
-  function flipFaces(geo) {
-    const p = geo.attributes.position.array;
-    for (let i = 0; i < p.length; i += 9) {
-      for (let k = 0; k < 3; k++) { const t = p[i + 3 + k]; p[i + 3 + k] = p[i + 6 + k]; p[i + 6 + k] = t; }
-    }
-    geo.attributes.position.needsUpdate = true;
-  }
-
-  // Watertightness: weld vertices, count how many faces share each edge.
-  function analyseTopology(geo) {
-    const p = geo.attributes.position.array;
-    const nv = p.length / 3, nt = nv / 3;
-    if (nt > 2000000) return { skipped: true };
-    const ids = new Uint32Array(nv);
-    const map = new Map();
-    let next = 0;
-    for (let i = 0; i < nv; i++) {
-      const k = Math.round(p[i * 3] * 1000) + ',' + Math.round(p[i * 3 + 1] * 1000) + ',' + Math.round(p[i * 3 + 2] * 1000);
-      let id = map.get(k);
-      if (id === undefined) { id = next++; map.set(k, id); }
-      ids[i] = id;
-    }
-    const N = next, edges = new Map();
-    const add = (u, v) => { const k = u < v ? u * N + v : v * N + u; edges.set(k, (edges.get(k) || 0) + 1); };
-    let degenerate = 0;
-    for (let t = 0; t < nt; t++) {
-      const a = ids[t * 3], b = ids[t * 3 + 1], c = ids[t * 3 + 2];
-      if (a === b || b === c || a === c) { degenerate++; continue; }
-      add(a, b); add(b, c); add(c, a);
-    }
-    // separate shells: triangles connected through shared vertices
-    const parent = new Uint32Array(N).map((_, i) => i);
-    const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
-    for (let t = 0; t < nt; t++) {
-      const a = find(ids[t * 3]);
-      parent[find(ids[t * 3 + 1])] = a;
-      parent[find(ids[t * 3 + 2])] = a;
-    }
-    const shells = new Uint32Array(nt);
-    for (let t = 0; t < nt; t++) shells[t] = find(ids[t * 3]);
-
-    let open = 0, nonManifold = 0;
-    edges.forEach((c) => { if (c === 1) open++; else if (c > 2) nonManifold++; });
-    return { verts: N, open, nonManifold, degenerate, watertight: open === 0 && nonManifold === 0, shells };
-  }
-
-  // Turn body or shell numbers into 0..n-1, biggest first. Inner cavities belong to the
-  // part around them, so shells facing inwards are merged into the biggest part.
-  const MAX_BODIES = 24;
-  function findBodies(geo, labels) {
-    if (!labels) return null;
-    const p = geo.attributes.position.array, vols = new Map();
-    for (let t = 0, i = 0; t < labels.length; t++, i += 9) {
-      const v = (p[i] * (p[i + 4] * p[i + 8] - p[i + 5] * p[i + 7]) - p[i + 1] * (p[i + 3] * p[i + 8] - p[i + 5] * p[i + 6]) + p[i + 2] * (p[i + 3] * p[i + 7] - p[i + 4] * p[i + 6])) / 6;
-      vols.set(labels[t], (vols.get(labels[t]) || 0) + v);
-      if (vols.size > 5000) return null;
-    }
-    const order = [...vols].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k]) => k);
-    if (order.length < 2 || order.length > MAX_BODIES) return null;
-    const rank = new Map(order.map((k, i) => [k, i]));
-    const slots = new Uint16Array(labels.length);
-    for (let t = 0; t < labels.length; t++) slots[t] = rank.get(labels[t]) || 0;
-    return { count: order.length, slots };
-  }
-
-  // Wall thickness: from random points on the surface, shoot a ray into the part and
-  // measure the distance to the opposite wall. A sample, not an exhaustive check.
-  function analyseWalls(geo) {
-    const p = geo.attributes.position.array;
-    const nt = p.length / 9;
-    if (nt > 1500000) return null;
-    const samples = Math.round(Math.max(40, Math.min(400, 5e7 / nt)));
-    const cum = new Float64Array(nt);
-    let sum = 0;
-    for (let t = 0, i = 0; t < nt; t++, i += 9) {
-      const ux = p[i + 3] - p[i], uy = p[i + 4] - p[i + 1], uz = p[i + 5] - p[i + 2];
-      const vx = p[i + 6] - p[i], vy = p[i + 7] - p[i + 1], vz = p[i + 8] - p[i + 2];
-      sum += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
-      cum[t] = sum;
-    }
-    if (!sum) return null;
-    let seed = 1234567;                                    // fixed seed: same file, same result
-    const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
-    const out = [];
-    for (let k = 0; k < samples; k++) {
-      const target = ((k + rnd()) / samples) * sum;
-      let lo = 0, hi = nt - 1;
-      while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < target) lo = mid + 1; else hi = mid; }
-      const s = lo * 9;
-      let r1 = rnd(), r2 = rnd();
-      if (r1 + r2 > 1) { r1 = 1 - r1; r2 = 1 - r2; }
-      const ux = p[s + 3] - p[s], uy = p[s + 4] - p[s + 1], uz = p[s + 5] - p[s + 2];
-      const vx = p[s + 6] - p[s], vy = p[s + 7] - p[s + 1], vz = p[s + 8] - p[s + 2];
-      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      const nl = Math.hypot(nx, ny, nz);
-      if (!nl) continue;
-      const dx = -nx / nl, dy = -ny / nl, dz = -nz / nl;   // into the material
-      const ox = p[s] + ux * r1 + vx * r2, oy = p[s + 1] + uy * r1 + vy * r2, oz = p[s + 2] + uz * r1 + vz * r2;
-      let best = Infinity, bestDot = 0;
-      for (let t = 0, i = 0; t < nt; t++, i += 9) {
-        if (t === lo) continue;
-        const ax = p[i + 3] - p[i], ay = p[i + 4] - p[i + 1], az = p[i + 5] - p[i + 2];
-        const bx = p[i + 6] - p[i], by = p[i + 7] - p[i + 1], bz = p[i + 8] - p[i + 2];
-        const hx = dy * bz - dz * by, hy = dz * bx - dx * bz, hz = dx * by - dy * bx;
-        const det = ax * hx + ay * hy + az * hz;
-        if (det >= 0) continue;                        // only faces the ray leaves through
-        const f = 1 / det;
-        const sx = ox - p[i], sy = oy - p[i + 1], sz = oz - p[i + 2];
-        const u = f * (sx * hx + sy * hy + sz * hz);
-        if (u < 0 || u > 1) continue;
-        const qx = sy * az - sz * ay, qy = sz * ax - sx * az, qz = sx * ay - sy * ax;
-        const v = f * (dx * qx + dy * qy + dz * qz);
-        if (v < 0 || u + v > 1) continue;
-        const d = f * (bx * qx + by * qy + bz * qz);
-        if (d > 1e-5 && d < best) {
-          best = d;
-          const mx = ay * bz - az * by, my = az * bx - ax * bz, mz = ax * by - ay * bx;
-          bestDot = (dx * mx + dy * my + dz * mz) / (Math.hypot(mx, my, mz) || 1);
-        }
-      }
-      // skip hits on slanted faces: those are edges and corners, not walls
-      if (best < Infinity) out.push(bestDot > 0.7 ? best : Infinity);
-    }
-    return out.length ? Float64Array.from(out).sort() : null;
-  }
-
-  // Orientation dependent: size, overhangs (>45°), bed contact.
-  function analyseOrient(geo) {
-    geo.computeBoundingBox();
-    const b = geo.boundingBox, minY = b.min.y;
-    const p = geo.attributes.position.array;
-    const nt = p.length / 9;
-    const flags = new Uint8Array(nt);
-    let overArea = 0, overVol = 0, bedArea = 0;
-    const c45 = Math.SQRT1_2;
-    for (let t = 0, i = 0; t < nt; t++, i += 9) {
-      const ay = p[i + 1], by = p[i + 4], cy = p[i + 7];
-      const ux = p[i + 3] - p[i], uy = by - ay, uz = p[i + 5] - p[i + 2];
-      const vx = p[i + 6] - p[i], vy = cy - ay, vz = p[i + 8] - p[i + 2];
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      const len = Math.sqrt(nx * nx + ny * ny + nz * nz);
-      if (!len) continue;
-      const area = len / 2, dirY = ny / len;
-      const low = Math.min(ay, by, cy) - minY, high = Math.max(ay, by, cy) - minY;
-      if (dirY < -0.985 && high < 0.05) bedArea += area;
-      else if (dirY < -c45 && low > 0.25) {
-        flags[t] = 1;
-        overArea += area;
-        overVol += area * -dirY * ((ay + by + cy) / 3 - minY);
-      }
-    }
-    return { size: b.getSize(new THREE.Vector3()), overArea, overVol, bedArea, flags };
+  function orientOf(geo) {
+    const o = analyseOrient(geo.attributes.position.array);
+    o.size = new THREE.Vector3(o.size.x, o.size.y, o.size.z);
+    return o;
   }
 
   function overhangColors(part) {
@@ -696,28 +504,16 @@
   function showLoading(text) { el.loading.hidden = false; el.loadingText.textContent = text; }
   function hideLoading() { el.loading.hidden = true; }
 
-  async function ingest(name, geo, opts = {}) {
-    const colours = opts.colours || null;
-    centerOnPlate(geo);
-    const inv = analyseInvariant(geo);
-    geo.computeVertexNormals();
-    if (colours && colours.geo) {
-      centerOnPlate(colours.geo);
-      if (inv.flipped) flipFaces(colours.geo);
-      colours.geo.computeVertexNormals();
-    }
-    showLoading('CHECKING MESH INTEGRITY…');
-    await nextFrame();
-    const topo = analyseTopology(geo);
-    const bodies = findBodies(geo, opts.bodies) || findBodies(geo, topo.shells);
-    topo.shells = null;
-    const orient = analyseOrient(geo);
-    showLoading('CHECKING WALL THICKNESS…');
-    await nextFrame();
-    const walls = analyseWalls(geo);
-    const part = { id: ++uid, name, geo, inv, topo, orient, walls, bodies, colours, colorsFor: null, cutGeo: null, s: defaultSettings(opts.material) };
+  // Add one analysed item to the quote
+  function addItem(name, item, opts = {}) {
+    const make = (positions, normals) => { const g = geoFrom(positions); g.setAttribute('normal', new THREE.BufferAttribute(normals, 3)); g.computeBoundingBox(); g.computeBoundingSphere(); return g; };
+    const geo = make(item.positions, item.normals), { orient, colours } = item;
+    orient.size = new THREE.Vector3(orient.size.x, orient.size.y, orient.size.z);
+    if (colours && colours.positions) colours.geo = make(colours.positions, colours.normals);
+    const part = { id: ++uid, name, geo, inv: item.inv, topo: item.topo, orient, walls: item.walls, bodies: item.bodies, colours, colorsFor: null, cutGeo: null, s: defaultSettings(opts.material) };
     if (opts.color) part.s.color = opts.color;
-    if (colours) {
+    part.s.qty = Math.min(CFG.pricing.maxQuantity, item.count);
+    if (colours && colours.auto) {
       if (!canMulti(matById(part.s.material))) part.s.material = CFG.materials.find(canMulti).id;
       if (!stockColour(matById(part.s.material), part.s.color)) part.s.color = matById(part.s.material).colors[0].name;
       if (colours.hexes.length > MAX_COLOURS) UI.toast(`This file has ${colours.hexes.length} colours. Send it to us for a manual quote.`, true);
@@ -727,33 +523,54 @@
     // gentle unit guess for tiny models (common with files exported in cm / inches)
     const maxDim = Math.max(orient.size.x, orient.size.y, orient.size.z);
     if (maxDim < 4 && maxDim > 0) UI.toast(`"${name}" is only ${maxDim.toFixed(2)} mm. Check the file units.`, true);
-    selectPart(part.id, true);
+    return part;
   }
 
+  let busy = false;
+  el.cancel.addEventListener('click', () => { if (cancelJob) cancelJob(); });
   async function handleFiles(fileList) {
     const files = Array.from(fileList || []);
     if (!files.length) return;
-    let added = 0;
+    if (busy) { UI.toast('Still reading the last file. Please wait or cancel it.', true); return; }
+    busy = true;
+    const bv = CFG.buildVolume;
+    let first = null, message = '', good = 0;
     for (const f of files) {
       const ext = f.name.split('.').pop().toLowerCase();
-      if (!ACCEPT.includes(ext)) { UI.toast(`${f.name}: please upload STL, OBJ or 3MF`, true); continue; }
+      if (!ACCEPT.includes(ext)) { UI.toast(`${f.name}: please upload STL, OBJ, STEP, IGES or 3MF`, true); continue; }
       if (f.size > MAX_BYTES) { UI.toast(`${f.name} is over 200 MB. Send it via email instead.`, true); continue; }
       showLoading(`READING ${f.name.toUpperCase()}…`);
       await nextFrame();
       try {
-        const { geo, bodies, colours } = await parseFile(f);
-        showLoading('ANALYSING GEOMETRY…');
-        await nextFrame();
-        await ingest(f.name, geo, { bodies, colours });
-        added++;
+        const items = await runJob({ ext, buffer: await f.arrayBuffer(), bed: [bv.x, bv.y, bv.z] });
+        const taken = new Map();
+        items.forEach((item, i) => {
+          let name = f.name;
+          if (items.length > 1) {
+            const base = item.name || `Part ${i + 1}`, n = (taken.get(base) || 0) + 1;
+            taken.set(base, n);
+            name = `${n > 1 ? `${base} (${n})` : base} · ${f.name}`;
+          }
+          const part = addItem(name, item);
+          first = first || part;
+        });
+        good++;
+        if (items.plates > 1) message = `Found ${items.plates} plates in this file. Each one is priced separately.`;
+        else if (items.length > 1) message = `This file is bigger than one print bed, so we split it into ${items.length} different parts.`;
+        if (items.loose) message = `${message} ${items.loose} object${items.loose > 1 ? 's' : ''} outside the plates ${items.loose > 1 ? 'were' : 'was'} left out.`.trim();
       } catch (err) {
+        if (err.cancelled) { UI.toast('Cancelled.'); break; }
         console.error(err);
-        UI.toast(`Couldn't read ${f.name}. Is it a valid ${ext.toUpperCase()} file?`, true);
+        UI.toast(err.parts ? `${f.name} has ${err.parts} different parts. Please send it to us for a manual quote.` : `Couldn't read ${f.name}. Is it a valid ${ext.toUpperCase()} file?`, true);
       }
     }
+    busy = false;
     hideLoading();
     el.file.value = '';
-    if (added) UI.toast(added === 1 ? 'Model analysed. Configure your print →' : `${added} models analysed`);
+    if (first) {
+      selectPart(first.id, true);
+      if (!state.parts.some((p) => Math.max(p.orient.size.x, p.orient.size.y, p.orient.size.z) < 4)) UI.toast(message || (good === 1 ? 'Model analysed. Configure your print →' : `${good} files analysed`));
+    }
   }
 
   const SAMPLES = ['bracket', 'gear', 'vase', 'pawn', 'knot', 'lattice'];
@@ -761,10 +578,15 @@
   async function addSample(keyName) {
     const k = keyName || SAMPLES[sampleIdx++ % SAMPLES.length];
     const meta = shapes.meta[k];
+    if (busy) return;
+    busy = true;
     showLoading('GENERATING SAMPLE…');
     await nextFrame();
-    const geo = positionsOnly(shapes[k]());
-    await ingest(`${meta.name}.stl`, geo, { material: meta.material, color: meta.color });
+    try {
+      const [item] = await runJob({ positions: positionsOnly(shapes[k]()).attributes.position.array });
+      selectPart(addItem(`${meta.name}.stl`, item, { material: meta.material, color: meta.color }).id, true);
+    } catch (err) { if (!err.cancelled) { console.error(err); UI.toast('The sample could not load. Please refresh the page.', true); } }
+    busy = false;
     hideLoading();
   }
 
@@ -1143,6 +965,8 @@
     if (document.activeElement !== el.scale) el.scale.value = p.s.scale;
     el.unit.value = String(p.s.unit);
     if (document.activeElement !== el.qty) el.qty.value = p.s.qty;
+    const tiers = CFG.pricing.bulkDiscounts, next = tiers.find((t) => t.min > p.s.qty);
+    el.qtyHint.textContent = [p.calc.discountPct ? `${Math.round(p.calc.discountPct * 100)}% quantity discount applied.` : '', next ? `Order ${fmtInt(next.min)} or more for ${Math.round(next.off * 100)}% off.` : ''].filter(Boolean).join(' ');
   }
 
   function renderAnalysis() {
@@ -1172,42 +996,53 @@
     priced.forEach((p) => {
       fee += p.calc.fee; material += p.calc.material; machine += p.calc.machine; finish += p.calc.finish; discount += p.calc.discount;
     });
+    // order value discount, on top of the quantity discount but never above maxDiscount in total
+    const work = material + machine + finish, net = work - discount;
+    const tier = CFG.pricing.orderDiscounts.slice().sort((a, b) => b.min - a.min).find((d) => net >= d.min);
+    const orderOff = tier ? Math.max(0, Math.min(net * tier.off, work * CFG.pricing.maxDiscount - discount)) : 0;
     const setup = priced.length ? CFG.pricing.setupFee : 0;
-    const subtotal = material + machine + finish - discount + setup;
+    const subtotal = net - orderOff + setup;
     // minimum first, then express, so express always costs extra
     const topUp = priced.length ? Math.max(0, CFG.pricing.minimumOrder - subtotal) : 0;
     const minApplied = topUp > 0;
     const base = subtotal + topUp + fee;   // multicolour is always extra, even on minimum orders
-    const express = state.express ? base * (CFG.pricing.expressMultiplier - 1) : 0;
-    const total = base + express;
-    const perDay = CFG.pricing.hoursPerDay;
+    const perDay = CFG.pricing.hoursPerDay, longest = CFG.pricing.maxLeadDays;
     const days = 2 + Math.max(1, Math.ceil(hours / perDay.standard));
     const expressDays = 1 + Math.max(1, Math.ceil(hours / perDay.express));
+    const canExpress = expressDays <= longest;
+    const express = state.express && canExpress ? base * (CFG.pricing.expressMultiplier - 1) : 0;
+    const total = base + express;
     const expressText = expressDays <= 2 ? '48 h' : `${expressDays} days`;
-    const lead = state.express ? `Express · ships in ${expressText}` : `Standard · ships in ${days}–${days + 2} working days`;
-    return { priced: priced.length, manual, fee, material, machine, finish, discount, setup, topUp, express, expressText, total, minApplied, hours, lead };
+    const lead = state.express && canExpress ? `Express · ships in ${expressText}` : days > longest ? 'Large order · we will confirm the delivery date' : `Standard · ships in ${days}–${days + 2} working days`;
+    return { orderOff, orderPct: work ? orderOff / net : 0, canExpress, priced: priced.length, manual, fee, material, machine, finish, discount, setup, topUp, express, expressText, total, minApplied, hours, lead };
   }
 
   const expressPct = `+${Math.round((CFG.pricing.expressMultiplier - 1) * 100)}%`;
   function renderSummary() {
-    el.expressHint.textContent = `Ships in ${orderTotals().expressText} · ${expressPct}`;
+    const now = orderTotals();
+    if (!now.canExpress) { state.express = false; el.express.checked = false; }
+    el.express.disabled = !now.canExpress;
+    el.expressHint.textContent = now.canExpress ? `Ships in ${now.expressText} · ${expressPct}` : 'Not available for an order this large';
     if (!state.parts.length) {
       el.sumLines.innerHTML = `<li class="summary__empty">Upload a model to see live pricing. Orders start at ${UI.money(CFG.pricing.minimumOrder)}.</li>`;
       [el.sumPrint, el.sumFinish, el.sumDiscount, el.sumSetup].forEach((d) => { d.textContent = '–'; });
-      el.sumExpressRow.hidden = el.sumMinRow.hidden = el.sumMultiRow.hidden = true;
+      el.sumExpressRow.hidden = el.sumMinRow.hidden = el.sumMultiRow.hidden = el.sumOrderRow.hidden = true;
       el.total.textContent = '–'; el.total._v = 0;
       el.lead.textContent = 'Lead time: –';
       el.note.textContent = '';
       return;
     }
     el.sumLines.innerHTML = state.parts.map((p) =>
-      `<li data-id="${p.id}"><span><b>${esc(p.name)}</b> × ${p.s.qty} · ${p.calc.multi ? `${p.calc.m.name}, ${p.calc.multi.count} colours` : `${filament(p.calc)} ${p.calc.color.name}`}${p.calc.discountPct ? ` · −${Math.round(p.calc.discountPct * 100)}%` : ''}</span><em>${p.calc.manual ? 'To be quoted' : UI.money(p.calc.total)}</em></li>`).join('');
+      `<li data-id="${p.id}"><span><b>${esc(p.name)}</b> × ${fmtInt(p.s.qty)} · ${p.calc.multi ? `${p.calc.m.name}, ${p.calc.multi.count} colours` : `${filament(p.calc)} ${p.calc.color.name}`}${p.calc.discountPct ? ` · −${Math.round(p.calc.discountPct * 100)}%` : ''}</span><em>${p.calc.manual ? 'To be quoted' : UI.money(p.calc.total)}</em></li>`).join('');
     const o = orderTotals();
     el.sumPrint.textContent = UI.money(o.material + o.machine);
     el.sumMultiRow.hidden = !o.fee;
     el.sumMulti.textContent = UI.money(o.fee);
     el.sumFinish.textContent = o.finish ? UI.money(o.finish) : 'Included';
     el.sumDiscount.textContent = o.discount ? '−' + UI.money(o.discount) : '–';
+    el.sumOrderRow.hidden = !o.orderOff;
+    el.sumOrder.textContent = '−' + UI.money(o.orderOff);
+    el.sumOrderLabel.textContent = `Order value discount (${(o.orderPct * 100).toFixed(1).replace('.0', '')}%)`;
     el.sumSetup.textContent = UI.money(o.setup);
     el.sumMinRow.hidden = !o.topUp;
     el.sumMin.textContent = UI.money(o.topUp);
@@ -1267,7 +1102,7 @@
     setSetting('scale', v);
   });
   el.scale.addEventListener('keydown', (e) => { if (e.key === 'Enter') el.scale.blur(); });
-  const setQty = (v) => { const q = Math.max(1, Math.min(999, Math.round(v) || 1)); el.qty.value = q; setSetting('qty', q); };
+  const setQty = (v) => { const q = Math.max(1, Math.min(CFG.pricing.maxQuantity, Math.round(v) || 1)); el.qty.value = q; setSetting('qty', q); };
   el.qty.addEventListener('change', () => setQty(parseFloat(el.qty.value)));
   $$('.stepper [data-step]').forEach((b) => b.addEventListener('click', () => {
     const p = active(); if (p) setQty(p.s.qty + parseInt(b.dataset.step, 10));
@@ -1305,7 +1140,7 @@
         centerOnPlate(x);
         x.computeVertexNormals();
       });
-      p.orient = analyseOrient(g);
+      p.orient = orientOf(g);
       if (p.s.bands) p.s.bands.forEach((b) => { b.h *= p.orient.size.y / oldTop; });
       p.colorsFor = null;
       p.calc = calcPart(p);
@@ -1408,7 +1243,8 @@
       '',
       o.priced ? `Setup & review: ${UI.money(o.setup)}` : null,
       o.topUp ? `Minimum order top-up: ${UI.money(o.topUp)}` : null,
-      o.discount ? `Bulk discount (already in line totals): −${UI.money(o.discount)}` : null,
+      o.discount ? `Quantity discount (already in line totals): −${UI.money(o.discount)}` : null,
+      o.orderOff ? `Order value discount: −${UI.money(o.orderOff)}` : null,
       state.express ? `Express production: +${UI.money(o.express)}` : null,
       o.priced ? `ESTIMATED TOTAL: ${UI.money(o.total)}${o.manual ? ` + ${o.manual} part${o.manual > 1 ? 's' : ''} to be quoted` : ''}` : 'TOTAL: please quote',
       o.lead,

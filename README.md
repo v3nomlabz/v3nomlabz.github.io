@@ -1,6 +1,6 @@
 # V3nom Labz: Website
 
-Static site for a precision 3D printing studio, with an **Instant Quote Lab**: customers upload STL, OBJ or 3MF files, see the model in 3D, get a printability check and a live price, then send the quote to you on WhatsApp or email.
+Static site for a precision 3D printing studio, with an **Instant Quote Lab**: customers upload STL, OBJ, STEP, IGES or 3MF files, see the model in 3D, get a printability check and a live price, then send the quote to you on WhatsApp or email.
 
 No build step and no backend. It's plain HTML, CSS and JS, with Three.js and GSAP loaded from CDNs.
 
@@ -21,6 +21,7 @@ python3 -m http.server 8080
 | Email, WhatsApp number, location, hours, Instagram | `contact` |
 | Contact form endpoint (Formspree or similar; empty = sends through WhatsApp or email) | `contact.formEndpoint` |
 | Thinnest printable wall used by the wall check | `minWall` |
+| Quantity discount, order value discount, highest total discount | `pricing.bulkDiscounts`, `pricing.orderDiscounts`, `pricing.maxDiscount` |
 | Multicolour charges by number of colours, extra time | `pricing.multicolor` |
 | Which materials allow multicolour (1 = normal charge, 2 = double, 0 = off) | `multicolor` on each material |
 | Currency (default ₹ INR) | `currency` |

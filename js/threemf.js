@@ -5,9 +5,12 @@
    - Bambu Studio / OrcaSlicer: colour per part and painted triangles
    - PrusaSlicer: colour per volume and painted triangles
    Everything runs in the browser. Output is in millimetres, Z up.
+   A layout too big for the bed (several plates, for example) is returned as separate items.
    ========================================================================== */
 const UNIT_MM = { micron: 0.001, millimeter: 1, centimeter: 10, inch: 25.4, foot: 304.8, meter: 1000 };
 const FALLBACK = ['#F2F2F2', '#D62828', '#1D5FE0', '#FFC400', '#0D0D0D', '#2FA84F', '#FF7A00', '#8E44AD'];
+export const tooMany = 60;     // more different parts than this go to a manual quote
+const MAX_MERGED = 3000000;    // heavier files are always handled one object at a time
 const MAX_PAINTED = 3000000;   // stop subdividing painted triangles beyond this many
 
 const hex6 = (s) => { const m = /^#?([0-9a-f]{6})/i.exec((s || '').trim()); return m ? '#' + m[1].toUpperCase() : null; };
@@ -41,8 +44,17 @@ function mul(a, b) { // apply a first, then b
 function readModel(text) {
   const model = { unit: 1, objects: new Map(), items: [], groups: new Map() };
   const re = /<(\/?)([\w.-]+:)?([\w.-]+)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g;
+  // quick path for the two tags that make up nearly the whole file
+  const vertex = /\s*<vertex\s+x\s*=\s*"([^"]*)"\s+y\s*=\s*"([^"]*)"\s+z\s*=\s*"([^"]*)"\s*\/>/y;
+  const triangle = /\s*<triangle\s+v1\s*=\s*"(\d+)"\s+v2\s*=\s*"(\d+)"\s+v3\s*=\s*"(\d+)"\s*\/>/y;
   let obj = null, group = null, inBuild = false, m;
-  while ((m = re.exec(text))) {
+  for (;;) {
+    if (obj) {
+      vertex.lastIndex = triangle.lastIndex = re.lastIndex;
+      if ((m = vertex.exec(text))) { obj.v.push(+m[1], +m[2], +m[3]); re.lastIndex = vertex.lastIndex; continue; }
+      if ((m = triangle.exec(text))) { obj.t.push(+m[1], +m[2], +m[3]); re.lastIndex = triangle.lastIndex; continue; }
+    }
+    if (!(m = re.exec(text))) break;
     const closing = m[1] === '/', tag = m[3], raw = m[4];
     if (closing) {
       if (tag === 'object') obj = null;
@@ -69,7 +81,7 @@ function readModel(text) {
       }
       case 'object': {
         const a = attrs(raw);
-        obj = { id: a.id, type: a.type || 'model', pid: a.pid, pindex: a.pindex, v: [], t: [], paint: new Map(), prop: new Map(), comps: [] };
+        obj = { id: a.id, name: a.name || '', type: a.type || 'model', pid: a.pid, pindex: a.pindex, v: [], t: [], paint: new Map(), prop: new Map(), comps: [] };
         model.objects.set(a.id, obj);
         if (m[5] === '/') obj = null;
         break;
@@ -99,7 +111,7 @@ function readModel(text) {
 
 /* ---------- Slicer settings: which filament each part uses ---------- */
 function readSlicer(file) {
-  const out = { filaments: null, objects: new Map() };
+  const out = { filaments: null, objects: new Map(), plates: new Map() }; // plates: 'object|copy' → { id, name }
   const project = file('metadata/project_settings.config');
   if (project) {
     try { out.filaments = JSON.parse(project).filament_colour.map(hex6); } catch (_) { /* not JSON, or no colours */ }
@@ -113,15 +125,25 @@ function readSlicer(file) {
   }
   const cfg = file('metadata/model_settings.config') || file('metadata/slic3r_pe_model.config');
   if (cfg) {
-    const re = /<(\/?)(object|part|volume|metadata)\b((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g;
-    let o = null, part = null, m;
+    const re = /<(\/?)(object|part|volume|plate|model_instance|metadata)\b((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g;
+    let o = null, part = null, plate = null, inst = null, m;
     while ((m = re.exec(cfg))) {
-      if (m[1]) { if (m[2] === 'object') o = null; else if (m[2] !== 'metadata') part = null; continue; }
+      if (m[1]) {
+        if (m[2] === 'model_instance' && inst) { if (inst.object_id !== undefined && plate) out.plates.set(inst.object_id + '|' + (inst.instance_id || 0), plate); inst = null; }
+        else if (m[2] === 'plate') plate = null;
+        else if (m[2] === 'object') o = null; else if (m[2] !== 'metadata') part = null;
+        continue;
+      }
       const a = attrs(m[3]);
-      if (m[2] === 'object') { o = { extruder: 0, parts: new Map(), volumes: [] }; part = null; out.objects.set(a.id, o); }
+      if (m[2] === 'plate') plate = { id: '', name: '' };
+      else if (m[2] === 'model_instance') inst = {};
+      else if (inst) inst[a.key] = a.value;
+      else if (plate) { if (a.key === 'plater_id') plate.id = a.value; else if (a.key === 'plater_name') plate.name = a.value; }
+      else if (m[2] === 'object') { o = { name: '', extruder: 0, parts: new Map(), volumes: [] }; part = null; out.objects.set(a.id, o); }
       else if (!o) continue;
       else if (m[2] === 'part') { part = { extruder: 0, skip: !!a.subtype && a.subtype !== 'normal_part' }; o.parts.set(a.id, part); }
       else if (m[2] === 'volume') { part = { extruder: 0, first: +a.firstid, last: +a.lastid, skip: false }; o.volumes.push(part); }
+      else if (a.key === 'name' && !part) o.name = (a.value || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
       else if (a.key === 'extruder') (part || o).extruder = parseInt(a.value, 10) || 0;
       else if (part && a.key === 'volume_type' && a.value !== 'ModelPart') part.skip = true;
       else if (part && a.key === 'modifier' && a.value === '1') part.skip = true;
@@ -177,14 +199,25 @@ function buffer(Type) {
   };
 }
 
+// Group boxes that touch or overlap: each group is one object on the bed
+export function clusterBoxes(boxes) {
+  const parent = boxes.map((_, i) => i), gap = 0.05;
+  const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const a = boxes[i], b = boxes[j];
+    if (a[0] <= b[3] + gap && b[0] <= a[3] + gap && a[1] <= b[4] + gap && b[1] <= a[4] + gap && a[2] <= b[5] + gap && b[2] <= a[5] + gap) parent[find(i)] = find(j);
+  }
+  const groups = new Map();
+  boxes.forEach((_, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); });
+  return [...groups.values()];
+}
+
 /**
- * @returns {{
- *   positions: Float32Array, bodies: Uint16Array, bodyCount: number,
- *   colours: null | { hexes: string[], positions: Float32Array, slots: Uint16Array, split: boolean }
- * }}
+ * @returns {Array<{ name: string, count: number, positions: Float32Array, bodies: Uint16Array|null,
+ *   colours: null | { hexes: string[], slots: Uint16Array, positions: Float32Array|null } }>}
  */
-export function parse3MF(arrayBuffer, unzipSync) {
-  const zip = unzipSync(new Uint8Array(arrayBuffer));
+export function parse3MF(arrayBuffer, unzipSync, bed) {
+  const zip = unzipSync(new Uint8Array(arrayBuffer), { filter: (f) => /\.(model|config|rels)$/i.test(f.name) });
   const files = new Map(Object.keys(zip).map((k) => [norm(k), zip[k]]));
   const dec = new TextDecoder();
   const file = (p) => (files.has(p) ? dec.decode(files.get(p)) : null);
@@ -201,14 +234,16 @@ export function parse3MF(arrayBuffer, unzipSync) {
   const root = load(rootPath);
   const slicer = readSlicer(file);
 
+  const filament = (n) => { const i = Math.max(1, n) - 1; return (slicer.filaments && slicer.filaments[i]) || FALLBACK[i % FALLBACK.length]; };
+
+  // Turn a list of placed meshes into one item
+  function build(list) {
   const pos = buffer(Float32Array), bodies = buffer(Uint16Array);
   const cPos = buffer(Float32Array), cSlots = buffer(Uint16Array);
   const hexes = [], slotOf = new Map();
   let body = -1, split = false, known = false;
   const slot = (hex) => { let s = slotOf.get(hex); if (s === undefined) { s = hexes.length; hexes.push(hex); slotOf.set(hex, s); } return s; };
-  const filament = (n) => { const i = Math.max(1, n) - 1; return (slicer.filaments && slicer.filaments[i]) || FALLBACK[i % FALLBACK.length]; };
-
-  function emitMesh(model, obj, m, conf) {
+  list.forEach(({ model, obj, m, conf }) => {
     body++;
     const v = obj.v, t = obj.t, u = root.unit;
     const flip = m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]) < 0;
@@ -245,8 +280,16 @@ export function parse3MF(arrayBuffer, unzipSync) {
       else if (cSlots.length > MAX_PAINTED) emit(a, b, c, 0);
       else { split = true; paintLeaves(tree, a, b, c, emit); }
     }
+  });
+  if (!pos.length) return null;
+  return {
+    name: list[0].name, count: 1, positions: pos.done(), bodies: body > 0 ? bodies.done() : null,
+    colours: known && hexes.length > 1 ? { hexes, slots: cSlots.done(), positions: split ? cPos.done() : null } : null,
+  };
   }
 
+  const placed = [];
+  let plateOf = null; // plate of the build item being read
   function walk(path, id, m, top, depth, partId) {
     const model = load(path);
     const obj = model && model.objects.get(id);
@@ -254,15 +297,60 @@ export function parse3MF(arrayBuffer, unzipSync) {
     const o = slicer.objects.get(top);
     const part = o && o.parts.get(partId);
     if (part && part.skip) return;
-    if (obj.t.length) emitMesh(model, obj, m, { extruder: (part && part.extruder) || (o && o.extruder) || 0, volumes: (o && o.volumes) || [] });
+    if (obj.t.length) placed.push({ plate: plateOf, top, key: path + '|' + id, name: (o && o.name) || obj.name, model, obj, m, conf: { extruder: (part && part.extruder) || (o && o.extruder) || 0, volumes: (o && o.volumes) || [] } });
     for (const c of obj.comps) walk(c.path ? norm(c.path) : path, c.id, mul(c.m, m), top, depth + 1, c.id);
   }
   const items = root.items.length ? root.items : [...root.objects.keys()].map((id) => ({ id, m: IDENT }));
-  for (const it of items) walk(it.path ? norm(it.path) : rootPath, it.id, it.m, it.id, 0, it.id);
+  const copies = new Map();
+  for (const it of items) {
+    const n = copies.get(it.id) || 0;
+    copies.set(it.id, n + 1);
+    plateOf = slicer.plates.get(it.id + '|' + n) || null;
+    walk(it.path ? norm(it.path) : rootPath, it.id, it.m, it.id, 0, it.id);
+  }
 
-  if (!pos.length) throw new Error('No mesh data found');
-  return {
-    positions: pos.done(), bodies: bodies.done(), bodyCount: body + 1,
-    colours: known && hexes.length > 1 ? { hexes, positions: cPos.done(), slots: cSlots.done(), split } : null,
-  };
+  if (!placed.length) throw new Error('No mesh data found');
+
+  const u = root.unit;
+  placed.forEach((x) => {
+    const { v } = x.obj, { m } = x;
+    const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < v.length; i += 3) for (let k = 0; k < 3; k++) {
+      const c = (v[i] * m[k] + v[i + 1] * m[3 + k] + v[i + 2] * m[6 + k] + m[9 + k]) * u;
+      if (c < box[k]) box[k] = c;
+      if (c > box[k + 3]) box[k + 3] = c;
+    }
+    x.box = box;
+  });
+
+  // One item if the list fits on the bed together, otherwise one per separate object
+  function arrange(list, prefix) {
+    const lo = [0, 1, 2].map((k) => Math.min(...list.map((x) => x.box[k])));
+    const fits = [0, 1, 2].every((k) => Math.max(...list.map((x) => x.box[k + 3])) - lo[k] <= bed[k] + 0.01);
+    const heavy = list.reduce((n, x) => n + x.obj.t.length / 3, 0) > MAX_MERGED;
+    if ((fits && !heavy) || list.length === 1) return [{ list, count: 1, name: prefix || list[0].name }];
+    // copies of the same object (same shape, colours and rotation) are read once and counted
+    const unique = new Map();
+    clusterBoxes(list.map((x) => x.box)).forEach((ids) => {
+      const group = ids.map((i) => list[i]), min = [0, 1, 2].map((k) => Math.min(...group.map((x) => x.box[k])));
+      const key = group.map((x) => [x.key, x.conf.extruder, ...x.m.slice(0, 9).map((n) => n.toFixed(4)), ...min.map((v, k) => (x.box[k] - v).toFixed(1))].join(',')).sort().join(';');
+      if (unique.has(key)) unique.get(key).count++;
+      else unique.set(key, { list: group, count: 1, name: [prefix, group[0].name].filter(Boolean).join(' · ') });
+    });
+    return [...unique.values()];
+  }
+
+  // Bambu Studio / OrcaSlicer: one item per plate. Objects parked off the plates are not printed.
+  const plates = new Map();
+  placed.forEach((x) => { if (x.plate) { if (!plates.has(x.plate)) plates.set(x.plate, []); plates.get(x.plate).push(x); } });
+  const loose = placed.filter((x) => !x.plate);
+  const plans = plates.size
+    ? [...plates].sort((a, b) => a[0].id - b[0].id).flatMap(([p, list]) => arrange(list, plates.size > 1 ? `Plate ${p.id}${p.name ? ` ${p.name}` : ''}` : ''))
+    : arrange(placed, '');
+  if (plans.length > tooMany) throw Object.assign(new Error('too many parts'), { parts: plans.length });
+  const out = plans.map((x) => { const it = build(x.list); if (it) { it.count = x.count; it.name = x.name; } return it; }).filter(Boolean);
+  if (!out.length) throw new Error('No mesh data found');
+  out.plates = plates.size;
+  out.loose = plates.size ? new Set(loose.map((x) => x.top)).size : 0;
+  return out;
 }

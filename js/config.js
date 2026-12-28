@@ -38,11 +38,24 @@ window.V3NOM = {
     machineRate: 45,                        // per printer-hour
     expressMultiplier: 1.5,
     hoursPerDay: { standard: 20, express: 22 }, // printer-hours per day, used for lead times
-    bulkDiscounts: [                        // per line, by quantity
+    maxLeadDays: 30,                        // longer jobs say "we will confirm the date" instead
+    maxQuantity: 10000,
+    // Two discounts add up: by quantity of each part, and by the value of the whole order.
+    // Together they never go above maxDiscount. Multicolour and setup are not discounted.
+    maxDiscount: 0.30,
+    orderDiscounts: [                       // by value of the printing, in rupees
+      { min: 5000, off: 0.02 },
+      { min: 15000, off: 0.03 },
+      { min: 50000, off: 0.05 },
+    ],
+    bulkDiscounts: [                        // per part, by quantity
       { min: 5, off: 0.05 },
       { min: 10, off: 0.10 },
       { min: 25, off: 0.15 },
       { min: 50, off: 0.20 },
+      { min: 100, off: 0.22 },
+      { min: 500, off: 0.25 },
+      { min: 1000, off: 0.28 },
     ],
     // Extra charge per multicolour print, by number of colours. A material's `multicolor`
     // value multiplies it (2 = double, 0 = not offered). Above the last tier, or when a

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>V3nom Labz — Precision 3D Printing & Instant Quotes</title>
-  <meta name="description" content="V3nom Labz is a precision 3D printing studio in Mumbai. Upload your STL, OBJ or 3MF model, check printability and get an instant price for FDM prints in PLA+, PETG, ABS+, ASA and TPU.">
+  <meta name="description" content="V3nom Labz is a precision 3D printing studio in Mumbai. Upload your STL, OBJ, STEP, IGES or 3MF model, check printability and get an instant price for FDM prints in PLA+, PETG, ABS+, ASA and TPU.">
   <meta name="theme-color" content="#060807">
   <meta property="og:title" content="V3nom Labz — Precision 3D Printing">
   <meta property="og:description" content="Upload your 3D model and get an instant quote. FDM printing, prototypes to production.">
@@ -144,7 +144,7 @@
             <a href="#materials" class="btn btn--ghost magnetic"><span>Explore materials</span></a>
           </div>
           <ul class="hero__chips reveal-hero mono">
-            <li>STL</li><li>OBJ</li><li>3MF</li>
+            <li>STL</li><li>OBJ</li><li>STEP</li><li>IGES</li><li>3MF</li>
           </ul>
         </div>
 
@@ -202,20 +202,21 @@
                     <span class="dropzone__arrow"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span>
                   </div>
                   <h3>Drop your 3D models here</h3>
-                  <p>STL, OBJ or 3MF · up to 200 MB · multiple files supported</p>
+                  <p>STL, OBJ, STEP, IGES or 3MF · up to 200 MB · multiple files supported</p>
                   <div class="dropzone__actions">
                     <button class="btn btn--primary" id="q-browse" type="button"><span>Browse files</span></button>
                     <button class="btn btn--ghost" id="q-sample" type="button"><span>Try a sample model</span></button>
                   </div>
                   <p class="dropzone__privacy mono"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> 100% local processing · private by design</p>
                 </div>
-                <input type="file" id="q-file" accept=".stl,.obj,.3mf" multiple hidden>
+                <input type="file" id="q-file" accept=".stl,.obj,.3mf,.step,.stp,.iges,.igs" multiple hidden>
               </div>
 
               <!-- Viewer overlays -->
               <div class="viewer__loading" id="q-loading" hidden>
                 <div class="loader-ring"></div>
                 <p class="mono" id="q-loading-text">ANALYSING GEOMETRY…</p>
+                <button class="viewer__cancel" id="q-cancel" type="button">Cancel</button>
               </div>
 
               <div class="viewer__dims mono" id="q-dims" hidden></div>
@@ -325,11 +326,12 @@
                   <label class="field__label">Quantity</label>
                   <div class="stepper">
                     <button type="button" data-step="-1" aria-label="Decrease quantity">−</button>
-                    <input type="number" id="c-qty" min="1" max="999" value="1" inputmode="numeric" aria-label="Quantity">
+                    <input type="number" id="c-qty" min="1" max="10000" value="1" inputmode="numeric" aria-label="Quantity">
                     <button type="button" data-step="1" aria-label="Increase quantity">+</button>
                   </div>
                 </div>
               </div>
+              <p class="field__hint" id="c-qty-hint"></p>
             </div>
 
             <div class="summary" id="q-summary">
@@ -344,7 +346,8 @@
                 <div><dt>Printing</dt><dd id="sum-print">–</dd></div>
                 <div id="sum-multi-row" hidden><dt>Multicolour</dt><dd id="sum-multi">–</dd></div>
                 <div><dt>Finishing</dt><dd id="sum-finish">–</dd></div>
-                <div class="is-discount"><dt>Bulk discount</dt><dd id="sum-discount">–</dd></div>
+                <div class="is-discount"><dt>Quantity discount</dt><dd id="sum-discount">–</dd></div>
+                <div class="is-discount" id="sum-order-row" hidden><dt id="sum-order-label">Order value discount</dt><dd id="sum-order">–</dd></div>
                 <div><dt>Setup &amp; review</dt><dd id="sum-setup">–</dd></div>
                 <div id="sum-min-row" hidden><dt>Minimum order top-up</dt><dd id="sum-min">–</dd></div>
                 <div id="sum-express-row" hidden><dt>Express (+50%)</dt><dd id="sum-express-val">–</dd></div>
@@ -426,8 +429,8 @@
             <div class="service__icon"><svg viewBox="0 0 48 48"><rect x="6" y="6" width="14" height="14" rx="2"/><rect x="28" y="6" width="14" height="14" rx="2"/><rect x="6" y="28" width="14" height="14" rx="2"/><rect x="28" y="28" width="14" height="14" rx="2"/></svg></div>
             <span class="service__num mono">S-06</span>
             <h3>Batch Production</h3>
-            <p>Short-run manufacturing with consistent quality and automatic bulk discounts of up to 20% off.</p>
-            <ul class="service__tags mono"><li>Up to −20%</li><li>QC checked</li></ul>
+            <p>Short-run manufacturing with consistent quality and automatic bulk discounts of up to 30% off.</p>
+            <ul class="service__tags mono"><li>Up to −30%</li><li>QC checked</li></ul>
           </article>
         </div>
       </div>
@@ -449,7 +452,7 @@
           <div class="step reveal">
             <div class="step__badge"><span>01</span></div>
             <h3>Upload</h3>
-            <p>Drop your STL, OBJ or 3MF. We analyse geometry, volume and printability instantly, right in your browser.</p>
+            <p>Drop your STL, OBJ, STEP, IGES or 3MF. We analyse geometry, volume and printability instantly, right in your browser.</p>
           </div>
           <div class="step reveal">
             <div class="step__badge"><span>02</span></div>
@@ -637,7 +640,7 @@
         <div class="faq" id="faq-list">
           <details class="faq__item reveal">
             <summary>Which file formats do you accept?<i></i></summary>
-            <div class="faq__body"><p>The instant quote lab supports <b>STL, OBJ and 3MF</b>. For STEP, IGES, Fusion or other CAD formats, send the file via WhatsApp or email and we will quote it manually, usually within a few hours.</p></div>
+            <div class="faq__body"><p>The instant quote lab supports <b>STL, OBJ, STEP, IGES and 3MF</b>. For native Fusion, SolidWorks or other CAD files, export a STEP file, or send the file via WhatsApp or email and we will quote it manually, usually within a few hours.</p></div>
           </details>
           <details class="faq__item reveal">
             <summary>How accurate is the instant price?<i></i></summary>
