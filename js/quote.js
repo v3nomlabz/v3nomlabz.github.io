@@ -20,7 +20,7 @@
     config: $('#q-config'), partName: $('#c-partname'), material: $('#c-material'), materialHint: $('#c-material-hint'),
     colors: $('#c-colors'), colorName: $('#c-color-name'), quality: $('#c-quality'), infillWrap: $('#c-infill-wrap'),
     infill: $('#c-infill'), infillVal: $('#c-infill-val'), finish: $('#c-finish'), scale: $('#c-scale'), unit: $('#c-unit'), qty: $('#c-qty'),
-    sumLines: $('#sum-lines'), sumMaterial: $('#sum-material'), sumMachine: $('#sum-machine'), sumFinish: $('#sum-finish'),
+    sumLines: $('#sum-lines'), sumPrint: $('#sum-print'), sumFinish: $('#sum-finish'),
     sumDiscount: $('#sum-discount'), sumSetup: $('#sum-setup'), sumMinRow: $('#sum-min-row'), sumMin: $('#sum-min'), expressHint: $('#sum-express-hint'), browse: $('#q-browse'), add: $('#q-add'), sumExpressRow: $('#sum-express-row'), sumExpressVal: $('#sum-express-val'),
     express: $('#sum-express'), total: $('#sum-total'), lead: $('#sum-lead'), note: $('#sum-note'), ref: $('#sum-ref'),
     btnWa: $('#btn-wa'), btnMail: $('#btn-mail'), btnCopy: $('#btn-copy'),
@@ -841,7 +841,7 @@
     el.expressHint.textContent = `Ships in ${orderTotals().expressText} · ${expressPct}`;
     if (!state.parts.length) {
       el.sumLines.innerHTML = `<li class="summary__empty">Upload a model to see live pricing. Orders start at ${UI.money(CFG.pricing.minimumOrder)}.</li>`;
-      [el.sumMaterial, el.sumMachine, el.sumFinish, el.sumDiscount, el.sumSetup].forEach((d) => { d.textContent = '–'; });
+      [el.sumPrint, el.sumFinish, el.sumDiscount, el.sumSetup].forEach((d) => { d.textContent = '–'; });
       el.sumExpressRow.hidden = el.sumMinRow.hidden = true;
       el.total.textContent = '–'; el.total._v = 0;
       el.lead.textContent = 'Lead time: –';
@@ -851,8 +851,7 @@
     el.sumLines.innerHTML = state.parts.map((p) =>
       `<li data-id="${p.id}"><span><b>${esc(p.name)}</b> × ${p.s.qty} · ${filament(p.calc)} ${p.calc.color.name}${p.calc.discountPct ? ` · −${Math.round(p.calc.discountPct * 100)}%` : ''}</span><em>${UI.money(p.calc.total)}</em></li>`).join('');
     const o = orderTotals();
-    el.sumMaterial.textContent = UI.money(o.material);
-    el.sumMachine.textContent = `${UI.money(o.machine)} · ${fmtTime(o.hours)}`;
+    el.sumPrint.textContent = UI.money(o.material + o.machine);
     el.sumFinish.textContent = o.finish ? UI.money(o.finish) : 'Included';
     el.sumDiscount.textContent = o.discount ? '−' + UI.money(o.discount) : '–';
     el.sumSetup.textContent = UI.money(o.setup);
